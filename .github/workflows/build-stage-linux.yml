@@ -1,0 +1,285 @@
+# Lumo Linux build stage (reusable workflow, Helium-style).
+#
+# One stage of the 15-stage Linux build. Linux counterpart of the
+# Windows build-stage.yml, with the stage logic in
+# scripts/ci/stage_linux.py instead of scripts/ci/stage.py:
+#   * from_artifact=false (stage 0): start from an empty build root.
+#   * from_artifact=true (stages 1-14): download the previous stage's
+#     build-state artifact (named lumo-build-state-<prev stage>) and
+#     extract it under $HOME, then resume from the recorded phase.
+#     Before downloading, the workflow frees disk space: an
+#     ubuntu-24.04 runner starts with only ~14 GiB free, far less
+#     than a Chromium tree plus its checkpoint zip needs.
+#   * stage_linux.py exits 0 when the build finishes, 42 when the
+#     time budget expires (resume in the next stage), anything else
+#     on a real failure (44 is stage_linux.py's disk watchdog).
+#   * The build-state artifact is uploaded after every stage whose
+#     stage step SUCCEEDED — stage_linux.py exited 0 (finished) or
+#     42 (budget expired) — named lumo-build-state-<this stage>, so
+#     the next stage (or the Package job, for the finishing stage)
+#     can download the tree. Per-stage names avoid the "multiple
+#     artifacts with the same name" problem of reusing one name.
+#     On a real failure (any other exit code) the upload step is
+#     skipped (the default success() condition): no checkpoint is
+#     carried over, the stage chain stops, and a new workflow run
+#     starts over from stage 0. Checkpoint zips exclude secret
+#     files (args.gn, the generated launch-notify header); those are
+#     regenerated from Secrets on resume, as on Windows.
+#   * The job timeout is 330 minutes; stage_linux.py stops work
+#     after ~4h45m so there is time left to zip and upload the
+#     checkpoint.
+#
+# Cross-run resume: a stage may download its checkpoint from an
+# earlier run via the run-id input; used the same way as on Windows
+# (the calling workflow passes it only to the resume entry stage).
+#
+# Linux differences from the Windows stage workflow:
+#   * Runner is ubuntu-24.04; the build root is a directory under
+#     $HOME instead of C:\lumo-build, and the checkpoint is handled
+#     with unzip instead of 7z / PowerShell.
+#   * Disk freeing targets the ubuntu runner's preinstalled bulk
+#     (Android SDK, .NET, hosted toolcache, GHC, Boost).
+#   * NO startup-lock secrets are passed: the Linux build does not
+#     include the startup password lock at all (owner decision,
+#     2026-12-05), so LUMO_LOCK_HASH / LUMO_LOCK_HASH_2 are neither
+#     registered in this repository nor forwarded here. The launch
+#     notification secrets (LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY,
+#     a Linux-specific distribution id) ARE forwarded, like the
+#     Google API secrets.
+#   * No Windows SDK / signtool preparation; signing is not done
+#     for the .deb (see the plan, section 5).
+name: Lumo Linux build stage
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: Stage number (0-14)
+        required: true
+        type: number
+      from-artifact:
+        description: Resume from the previous stage's build-state artifact
+        required: true
+        type: boolean
+      artifact-name:
+        description: Name of the previous stage's artifact to download (empty for stage 0)
+        required: false
+        type: string
+        default: ""
+      runner:
+        description: Runner image name
+        required: false
+        type: string
+        default: ubuntu-24.04
+      run-id:
+        description: 'Run id to download the checkpoint from (empty = current run; set only for a cross-run resume entry stage)'
+        required: false
+        type: string
+        default: ""
+      build-number:
+        description: 'Run number of the calling build workflow, embedded by stage_linux.py as the Lumo build number (empty = 0 = upgrade welcome disabled)'
+        required: false
+        type: string
+        default: ""
+    outputs:
+      finished:
+        description: "true when the build finished in this stage"
+        value: ${{ jobs.build.outputs.finished }}
+      stage:
+        description: This stage's number
+        value: ${{ jobs.build.outputs.stage }}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD_ROOT: /home/runner/lumo-build
+  BUILD_STATE_ZIP: build-state.zip
+  # Pinned inputs (same as the Windows build). Thorium commit
+  # 382f9a88 is the main-branch commit whose version.py declares
+  # THORIUM_VERSION = "156.0.8078.80".
+  THORIUM_COMMIT: 382f9a882a4dce4e308f1aef71dad6f648e5a081
+  CHROMIUM_TAG: 156.0.8078.80
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 330
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+      stage: ${{ inputs.stage }}
+    steps:
+      - name: Record job start
+        shell: bash
+        run: echo "LUMO_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Free disk space
+        # Linux counterpart of the Windows stage's disk freeing.
+        # An ubuntu-24.04 runner starts with only ~14 GiB free,
+        # while the Chromium tree is ~40 GiB and the out directory
+        # ~25 GiB, so the preinstalled tooling this build never
+        # uses has to go before anything is downloaded or checked
+        # out. Exact paths only, each removal guarded and
+        # non-fatal; df output brackets the step so the effect is
+        # visible in the log.
+        shell: bash
+        run: |
+          set +e
+          echo 'Free space before cleanup:'
+          df -h /
+          for p in \
+            /usr/local/lib/android \
+            /usr/local/.ghcup \
+            /opt/ghc \
+            /opt/hostedtoolcache \
+            /usr/share/dotnet \
+            /usr/local/share/boost \
+            /usr/local/lib/node_modules \
+            "$AGENT_TOOLSDIRECTORY"
+          do
+            if [ -n "$p" ] && [ -e "$p" ]; then
+              echo "Removing unused preinstalled tooling: $p"
+              sudo rm -rf "$p"
+            fi
+          done
+          # Stopped container images are another large, unused
+          # chunk on these runners; ignore failures (docker may
+          # not be running).
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          echo 'Free space after cleanup:'
+          df -h /
+
+      - name: Prepare Linux build environment
+        shell: bash
+        run: |
+          # stage_linux.py drives the toolchain setup itself; this
+          # step only fails fast when the basic tools the workflow
+          # (not the build) relies on are missing.
+          for tool in python3 unzip git; do
+            command -v "$tool" >/dev/null || { echo "FATAL: $tool is not available on this runner"; exit 1; }
+          done
+          python3 --version
+          unzip -v | head -n 1
+
+      - name: Free disk space before extraction
+        # stage_linux.py's own cleanup runs only after extraction,
+        # so free space once more through it before downloading —
+        # the same ordering lesson as Windows run #17, where the
+        # checkpoint zip plus the expanded tree did not fit. This
+        # reuses stage_linux.py's free_disk_space() exactly (no new
+        # paths are ever deleted).
+        if: inputs.from-artifact
+        shell: bash
+        run: |
+          python3 scripts/ci/stage_linux.py --free-disk-only \
+            --build-root "$BUILD_ROOT"
+
+      - name: Download previous build state
+        if: inputs.from-artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: build-state
+          # Cross-run resume: the entry stage of a resumed run
+          # downloads its checkpoint from the earlier run named by
+          # run-id. Empty run-id falls back to the current run, so
+          # the normal in-run stage chain is unchanged.
+          run-id: ${{ inputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Extract previous build state
+        if: inputs.from-artifact
+        shell: bash
+        run: |
+          set -e
+          ZIP="build-state/${BUILD_STATE_ZIP}"
+          # Free-space gate: fail fast with numbers instead of
+          # dying partway into extraction. Peak need is the zip
+          # plus the expanded tree; require zip + 30 GiB (the
+          # 30 GiB covers the expanded tree with room to grow).
+          ZIP_BYTES=$(stat -c %s "$ZIP")
+          FREE_BYTES=$(df --output=avail -B1 "$HOME" | tail -n 1 | tr -d ' ')
+          echo "Free disk before extraction: $((FREE_BYTES / 1073741824)) GiB; checkpoint zip: $((ZIP_BYTES / 1073741824)) GiB"
+          NEED_BYTES=$((ZIP_BYTES + 30 * 1073741824))
+          if [ "$FREE_BYTES" -lt "$NEED_BYTES" ]; then
+            echo "FATAL: Not enough free disk to extract the checkpoint: $((FREE_BYTES / 1073741824)) GiB free, need $((NEED_BYTES / 1073741824)) GiB (zip + 30 GiB for the expanded tree). The pre-extraction cleanup did not free enough; rerun the stage."
+            exit 1
+          fi
+          # Integrity gate: nothing else verifies the checkpoint
+          # hand-off between stages. `unzip -t` checks every
+          # entry's CRC, so a checkpoint truncated or corrupted in
+          # upload, storage, or download fails HERE, loudly,
+          # instead of resuming a quietly incomplete tree.
+          set +e
+          unzip -t "$ZIP" >/dev/null
+          code=$?
+          set -e
+          if [ "$code" -gt 1 ]; then
+            echo "FATAL: Checkpoint integrity check failed (unzip -t exit $code): $ZIP is corrupt or truncated; refusing to resume from it."
+            exit 1
+          fi
+          if [ "$code" -eq 1 ]; then echo 'WARNING: unzip -t exited 1 (warnings only); continuing to extraction.'; fi
+          # The zip's paths are rooted at "lumo-build/", matching
+          # BUILD_ROOT under $HOME (the Windows zip is rooted the
+          # same way and extracted at the drive root).
+          unzip -q "$ZIP" -d "$HOME"
+          # The downloaded zip is no longer needed once extracted;
+          # deleting it frees its size before the compile starts.
+          # (stage_linux.py writes its own fresh checkpoint zip to
+          # $GITHUB_WORKSPACE/build-state.zip, a different path.)
+          rm -rf build-state
+          df -h /
+
+      - name: Run build stage
+        id: stage
+        shell: bash
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_DEFAULT_CLIENT_ID: ${{ secrets.GOOGLE_DEFAULT_CLIENT_ID }}
+          GOOGLE_DEFAULT_CLIENT_SECRET: ${{ secrets.GOOGLE_DEFAULT_CLIENT_SECRET }}
+          # Launch notification (plan section 5): the Linux
+          # repository registers its own distribution id
+          # (owner-linux) and key; the values reach stage_linux.py
+          # only through this env, never through the checkpoint.
+          LUMO_LAUNCH_DIST_ID: ${{ secrets.LUMO_LAUNCH_DIST_ID }}
+          LUMO_LAUNCH_KEY: ${{ secrets.LUMO_LAUNCH_KEY }}
+          LUMO_BUILD_NUMBER: ${{ inputs.build-number }}
+          # NOTE: no LUMO_LOCK_HASH / LUMO_LOCK_HASH_2 here. The
+          # Linux build ships without the startup password lock
+          # (owner decision, 2026-12-05), so those secrets are not
+          # registered in this repository at all.
+        run: |
+          set +e
+          python3 scripts/ci/stage_linux.py \
+            --build-root "$BUILD_ROOT" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --state-zip "$GITHUB_WORKSPACE/${{ env.BUILD_STATE_ZIP }}" \
+            --job-started-at "$LUMO_JOB_STARTED_AT" \
+            --profile avx2 \
+            --thorium-commit "$THORIUM_COMMIT" \
+            --chromium-tag "$CHROMIUM_TAG"
+          code=$?
+          if [ "$code" -eq 0 ]; then echo "finished=true" >> "$GITHUB_OUTPUT";
+          elif [ "$code" -eq 42 ]; then echo "finished=false" >> "$GITHUB_OUTPUT";
+          else echo "finished=false" >> "$GITHUB_OUTPUT"; exit "$code"; fi
+
+      - name: Upload build state for the next stage
+        # Runs only when the stage step above succeeded
+        # (stage_linux.py exit 0 = finished, 42 = budget expired):
+        # this artifact is what the next stage resumes from, and
+        # the Package job downloads the finishing stage's one. On
+        # a real failure this step is skipped and no state is
+        # uploaded.
+        uses: actions/upload-artifact@v6
+        with:
+          name: lumo-build-state-${{ inputs.stage }}
+          path: ${{ env.BUILD_STATE_ZIP }}
+          retention-days: 3
