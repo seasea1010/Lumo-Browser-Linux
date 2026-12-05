@@ -378,12 +378,18 @@ jobs:
           if [ "$code" -eq 1 ]; then echo 'WARNING: unzip -t exited 1 (warnings only); continuing.'; fi
           df -h /
           FREE_BYTES=$(df --output=avail -B1 "$HOME" | tail -n 1 | tr -d ' ')
-          # The selective extraction below writes only the pruned
-          # browser tree, but if the exclusion patterns ever miss,
-          # the raw out subtree is ~25 GiB. Fail early and clearly
-          # instead of dying halfway through the extraction.
-          if [ "$FREE_BYTES" -lt $((15 * 1073741824)) ]; then
-            echo "FATAL: Not enough free space for packaging: $((FREE_BYTES / 1073741824)) GiB free, need at least 15 GiB."
+          ZIP_BYTES=$(stat -c %s "$ZIP")
+          # Gate tied to the checkpoint's own size (bug check
+          # WF-5): the selective extraction below writes the
+          # pruned browser tree, the tree is then copied into
+          # deb-root and packed into the .deb, so the working
+          # need scales with the archive, not a fixed 15 GiB --
+          # and if the exclusion patterns ever miss, the raw out
+          # subtree is ~25 GiB. Fail early and clearly instead of
+          # dying halfway through the extraction.
+          NEED_BYTES=$((ZIP_BYTES + 15 * 1073741824))
+          if [ "$FREE_BYTES" -lt "$NEED_BYTES" ]; then
+            echo "FATAL: Not enough free space for packaging: $((FREE_BYTES / 1073741824)) GiB free, need $((NEED_BYTES / 1073741824)) GiB (checkpoint zip $((ZIP_BYTES / 1073741824)) GiB + 15 GiB working margin)."
             exit 1
           fi
 
@@ -574,12 +580,26 @@ jobs:
               "$ROOT/opt/lumo/lumo" "$ROOT"/opt/lumo/*.so 2>shlibdeps.log); then
             echo "dpkg-shlibdeps: $SHLIB_DEPENDS"
           else
-            echo 'WARNING: dpkg-shlibdeps did not complete; its log follows. Falling back to whatever it emitted plus the floor list.'
+            echo 'WARNING: dpkg-shlibdeps did not complete; its log follows. Falling back to whatever it printed before failing, plus the floor list.'
             cat shlibdeps.log || true
-            SHLIB_DEPENDS=$(cat shlibdeps.log | grep -o 'shlibs:Depends=.*' | head -n 1 || true)
+            # The -O output goes to stdout, not stderr: on
+            # failure the partial result is whatever the command
+            # substitution above already captured in
+            # SHLIB_DEPENDS (shlibdeps.log holds only diagnostics
+            # and never the Depends line, so grepping it always
+            # came back empty -- bug check WF-6).
+            SHLIB_DEPENDS=$(printf '%s' "$SHLIB_DEPENDS" | grep -o 'shlibs:Depends=.*' | head -n 1 || true)
           fi
           SHLIB_DEPENDS=${SHLIB_DEPENDS#shlibs:Depends=}
-          FLOOR="libnss3, libgbm1, libasound2, libgtk-3-0, libxkbcommon0, libdrm2, libcups2, libpango-1.0-0, libcairo2, libatk1.0-0, libatk-bridge2.0-0, libatspi2.0-0, libexpat1, libxcb1, libx11-6, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxrandr2"
+          # Floor names use Ubuntu 24.04 (noble) t64 forms where
+          # the time_t transition renamed the package (verified
+          # against packages.ubuntu.com, 2026-12-05): the pre-t64
+          # names libasound2 / libgtk-3-0 / libcups2 /
+          # libatk1.0-0 / libatk-bridge2.0-0 / libatspi2.0-0 do
+          # not exist as installable packages on noble, so a
+          # floor entry with an old name would make the .deb
+          # uninstallable (bug check PK-2).
+          FLOOR="libnss3, libgbm1, libasound2t64, libgtk-3-0t64, libxkbcommon0, libdrm2, libcups2t64, libpango-1.0-0, libcairo2, libatk1.0-0t64, libatk-bridge2.0-0t64, libatspi2.0-0t64, libexpat1, libxcb1, libx11-6, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxrandr2"
           DEPENDS=$(SHLIB_DEPENDS="$SHLIB_DEPENDS" FLOOR="$FLOOR" python3 - <<'PYEOF'
           import os
           parts = []

@@ -116,18 +116,21 @@ jobs:
 
       - uses: actions/checkout@v5
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
       - name: Free disk space
         # Linux counterpart of the Windows stage's disk freeing.
         # An ubuntu-24.04 runner starts with only ~14 GiB free,
         # while the Chromium tree is ~40 GiB and the out directory
         # ~25 GiB, so the preinstalled tooling this build never
-        # uses has to go before anything is downloaded or checked
-        # out. Exact paths only, each removal guarded and
+        # uses has to go before anything large is downloaded.
+        # This step runs BEFORE setup-python on purpose (bug
+        # check WF-2): /opt/hostedtoolcache is where setup-python
+        # installs the pinned Python, and $AGENT_TOOLSDIRECTORY
+        # points at the same toolcache root, so deleting either
+        # after setup would break every later python3 call;
+        # neither path is in the deletion list anymore. Unused
+        # runtimes inside the toolcache are removed later by
+        # stage_linux.py's own cleanup, which runs once Python
+        # is in use. Exact paths only, each removal guarded and
         # non-fatal; df output brackets the step so the effect is
         # visible in the log.
         shell: bash
@@ -139,11 +142,9 @@ jobs:
             /usr/local/lib/android \
             /usr/local/.ghcup \
             /opt/ghc \
-            /opt/hostedtoolcache \
             /usr/share/dotnet \
             /usr/local/share/boost \
-            /usr/local/lib/node_modules \
-            "$AGENT_TOOLSDIRECTORY"
+            /usr/local/lib/node_modules
           do
             if [ -n "$p" ] && [ -e "$p" ]; then
               echo "Removing unused preinstalled tooling: $p"
@@ -157,17 +158,27 @@ jobs:
           echo 'Free space after cleanup:'
           df -h /
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
       - name: Prepare Linux build environment
         shell: bash
         run: |
           # stage_linux.py drives the toolchain setup itself; this
           # step only fails fast when the basic tools the workflow
-          # (not the build) relies on are missing.
-          for tool in python3 unzip git; do
+          # and the stage script rely on are missing (tar and zstd
+          # included: the gclient tarball and depot_tools shell
+          # out to them, and a missing one used to surface only
+          # as an opaque failure deep inside the stage).
+          for tool in python3 unzip git tar zstd; do
             command -v "$tool" >/dev/null || { echo "FATAL: $tool is not available on this runner"; exit 1; }
           done
           python3 --version
           unzip -v | head -n 1
+          tar --version | head -n 1
+          zstd --version
 
       - name: Free disk space before extraction
         # stage_linux.py's own cleanup runs only after extraction,
@@ -202,15 +213,26 @@ jobs:
           set -e
           ZIP="build-state/${BUILD_STATE_ZIP}"
           # Free-space gate: fail fast with numbers instead of
-          # dying partway into extraction. Peak need is the zip
-          # plus the expanded tree; require zip + 30 GiB (the
-          # 30 GiB covers the expanded tree with room to grow).
+          # dying partway into extraction. The requirement is
+          # derived from the checkpoint itself: the archive's own
+          # listing gives the expanded tree size, and the stage
+          # needs that plus a 10 GiB working margin on top of the
+          # space free now (the zip is already on disk, so it is
+          # not counted again). The fixed "+30 GiB" this replaces
+          # was inherited from the Windows build's measurements
+          # and never measured on Linux (bug check WF-1); if the
+          # listing cannot be parsed, fall back to it.
           ZIP_BYTES=$(stat -c %s "$ZIP")
+          TREE_BYTES=$(unzip -l "$ZIP" | tail -n 1 | awk '{print $1}')
+          case "$TREE_BYTES" in ''|*[!0-9]*) TREE_BYTES=0 ;; esac
           FREE_BYTES=$(df --output=avail -B1 "$HOME" | tail -n 1 | tr -d ' ')
-          echo "Free disk before extraction: $((FREE_BYTES / 1073741824)) GiB; checkpoint zip: $((ZIP_BYTES / 1073741824)) GiB"
-          NEED_BYTES=$((ZIP_BYTES + 30 * 1073741824))
+          echo "Free disk before extraction: $((FREE_BYTES / 1073741824)) GiB; checkpoint zip: $((ZIP_BYTES / 1073741824)) GiB; expanded tree: $((TREE_BYTES / 1073741824)) GiB"
+          NEED_BYTES=$((TREE_BYTES + 10 * 1073741824))
+          if [ "$TREE_BYTES" -eq 0 ]; then
+            NEED_BYTES=$((ZIP_BYTES + 30 * 1073741824))
+          fi
           if [ "$FREE_BYTES" -lt "$NEED_BYTES" ]; then
-            echo "FATAL: Not enough free disk to extract the checkpoint: $((FREE_BYTES / 1073741824)) GiB free, need $((NEED_BYTES / 1073741824)) GiB (zip + 30 GiB for the expanded tree). The pre-extraction cleanup did not free enough; rerun the stage."
+            echo "FATAL: Not enough free disk to extract the checkpoint: $((FREE_BYTES / 1073741824)) GiB free, need $((NEED_BYTES / 1073741824)) GiB (expanded tree + 10 GiB working margin). The pre-extraction cleanup did not free enough; rerun the stage."
             exit 1
           fi
           # Integrity gate: nothing else verifies the checkpoint
