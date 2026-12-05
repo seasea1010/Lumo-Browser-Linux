@@ -42,28 +42,30 @@ index 05ee7b0..c5199a3 100644
  #include "base/debug/profiler.h"
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
-@@ -107,6 +110,7 @@
+@@ -107,6 +110,19 @@
  #include "chrome/browser/web_applications/web_app_install_params.h"
  #include "chrome/browser/web_applications/web_app_utils.h"
  #include "chrome/common/channel_info.h"
 +#include "chrome/common/chrome_switches.h"
- #include "chrome/common/chrome_features.h"
- #include "chrome/common/content_restriction.h"
- #include "chrome/common/pref_names.h"
-@@ -1598,6 +1602,59 @@
-           !profile_prefs->GetBoolean(glic::prefs::kGlicPinnedToTabstrip));
-       break;
-     }
 +#if BUILDFLAG(IS_LINUX)
-+// Lumo (Linux): the Thorium-profile handler below resolves the
-+// XDG config directory. These headers sit here rather than in
-+// the file's main include block because later Lumo patches
-+// match that block's exact contents.
-+#include <memory>
-+
++// Lumo (Linux): XDG config directory resolution for the
++// Thorium-profile launch handler below (Lumo patch 0007).
++// These headers must live at file scope: base/nix/xdg_util.h
++// defines namespaces, so including it inside the command
++// handler breaks the Linux build. They sit here (after
++// chrome_switches.h) rather than in the base/ include block
++// because later Lumo patches (0017, 0018) match that block's
++// exact contents.
 +#include "base/environment.h"
 +#include "base/nix/xdg_util.h"
 +#endif  // BUILDFLAG(IS_LINUX)
+ #include "chrome/common/chrome_features.h"
+ #include "chrome/common/content_restriction.h"
+ #include "chrome/common/pref_names.h"
+@@ -1598,6 +1602,49 @@
+           !profile_prefs->GetBoolean(glic::prefs::kGlicPinnedToTabstrip));
+       break;
+     }
 +#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +    case IDC_LUMO_LAUNCH_THORIUM_PROFILE: {
 +      // Lumo: start a separate browser process that uses the
@@ -110,7 +112,7 @@ index 05ee7b0..c5199a3 100644
      case IDC_OPEN_GLIC: {
        auto* service =
            glic::GlicKeyedServiceFactory::GetGlicKeyedService(profile());
-@@ -1865,6 +1922,15 @@
+@@ -1865,6 +1920,15 @@
        TabsFromOtherDevicesSidePanelCoordinator::IsSupported(profile()));
    command_updater_->UpdateCommandEnabled(IDC_SHOW_DOWNLOADS, true);
    command_updater_->UpdateCommandEnabled(IDC_SHOW_COMMENTS_SIDE_PANEL, true);

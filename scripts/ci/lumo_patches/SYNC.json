@@ -70,10 +70,10 @@
    "source_repo": "seasea1010/Lumo-Browser",
    "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
    "source_blob_sha": "ae5fb9db04ea487a478fc6884908eb9e43fa2409",
-   "sha256": "e8ab8e1512f060c86dfd8fbba5cedef637638703dcbcd3387fdb22319a864d95",
+   "sha256": "eb06751a0be5c9d74323dfb97f8ec9c97d8361d1bd6782face5ac2168ff2b59b",
    "class": "B",
    "status": "created",
-   "note": "フェーズ2b で作成済み：ガードを IS_WIN || IS_LINUX に拡張。Linux のパスは base::nix::GetXDGDirectory（XDG_CONFIG_HOME、既定 ~/.config）＋ thorium（User Data サブフォルダなし）。DIR_LOCAL_APP_DATA は POSIX で PathService::Get が false を返すため不使用。include は後続パッチの文脈保護のためハンドラ直前に配置し、ハンドラ末尾の #endif 行は 0017 の文脈として Windows と同一に維持"
+   "note": "フェーズ2b で作成済み：ガードを IS_WIN || IS_LINUX に拡張。Linux のパスは base::nix::GetXDGDirectory（XDG_CONFIG_HOME、既定 ~/.config）＋ thorium（User Data サブフォルダなし）。DIR_LOCAL_APP_DATA は POSIX で PathService::Get が false を返すため不使用。2026-12-05 #4 の失敗を受け include をハンドラ直前からファイル先頭の include ブロック（chrome_switches.h 直後）へ移動：base/nix/xdg_util.h は名前空間を定義するため関数内 include では Linux ビルドが壊れる。base/ ブロックに入れなかったのは後続パッチ 0017・0018 がそのブロックの文脈に一致するため。ハンドラ末尾の #endif 行は 0017 の文脈として Windows と同一に維持"
   },
   {
    "path": "scripts/ci/lumo_patches/0008-lumo-dev-stage-label.patch",
