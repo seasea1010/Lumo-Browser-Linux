@@ -33,6 +33,13 @@ optimize_webui = true
 is_clang = true
 treat_warnings_as_errors = false
 use_lld = true
+# ビルド実行系は siso に固定する。args.gn に use_siso を書かないと
+# autoninja が既定値判定に回り、チェックポイント再開したツリーでは
+# 既定値が false に反転して「Run gn clean before switching from
+# siso to ninja」で build-1 が即死する（Lumo Linux #5、run 47517769537）。
+# siso は build-0 から使われている実効値のため、明示しても gn gen の
+# 出力も siso の増分状態も変わらない。
+use_siso = true
 v8_symbol_level = 0
 v8_enable_fast_torque = true
 v8_enable_builtins_optimization = true
