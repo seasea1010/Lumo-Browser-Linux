@@ -70,10 +70,10 @@
    "source_repo": "seasea1010/Lumo-Browser",
    "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
    "source_blob_sha": "ae5fb9db04ea487a478fc6884908eb9e43fa2409",
-   "sha256": "fb786baa69357a6ba66d6d6e7ac120e7b38104f379043f1587750d0faa9ffc34",
+   "sha256": "e8ab8e1512f060c86dfd8fbba5cedef637638703dcbcd3387fdb22319a864d95",
    "class": "B",
-   "status": "not_created",
-   "note": "移植が必要：Thorium プロファイルのパスを Linux 向け（~/.config/thorium、XDG_CONFIG_HOME 優先）に分岐する。フェーズ2b で作成"
+   "status": "created",
+   "note": "フェーズ2b で作成済み：ガードを IS_WIN || IS_LINUX に拡張。Linux のパスは base::nix::GetXDGDirectory（XDG_CONFIG_HOME、既定 ~/.config）＋ thorium（User Data サブフォルダなし）。DIR_LOCAL_APP_DATA は POSIX で PathService::Get が false を返すため不使用。include は後続パッチの文脈保護のためハンドラ直前に配置し、ハンドラ末尾の #endif 行は 0017 の文脈として Windows と同一に維持"
   },
   {
    "path": "scripts/ci/lumo_patches/0008-lumo-dev-stage-label.patch",
@@ -203,10 +203,10 @@
    "source_repo": "seasea1010/Lumo-Browser",
    "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
    "source_blob_sha": "994ca017bf1f841c73e1c2305c095342b7293e43",
-   "sha256": "3ff0332d6e2a3fb39ebaf1ccff78a84c0db0ecf69627d53fd0e9926997cf580c",
+   "sha256": "ab39c09b5a6bae76f77f33ee22ad6e8c39245560f716c40d23ae6297762496ce",
    "class": "B",
-   "status": "not_created",
-   "note": "移植が必要：upgrade_util_win.cc の Windows 専用ハンクを落とす。フェーズ2b で作成"
+   "status": "created",
+   "note": "フェーズ2b で作成済み：upgrade_util_win.cc のセクション全体（include ハンク＋RelaunchChromeBrowserImpl 末尾ハンク）を除外し、残りは Windows 版と同一"
   },
   {
    "path": "scripts/ci/lumo_patches/0021-lumo-memory-saver-fastest-tier.patch",
@@ -455,10 +455,10 @@
    "source_repo": "seasea1010/Lumo-Browser",
    "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
    "source_blob_sha": "0cd7627dd2edcd8cace11eea4bbc23ac3bca90eb",
-   "sha256": "1b59765589d2c3e9f873757a462cc5c5d2c7b95efdf8f82b653e0b18aca918fa",
+   "sha256": "a9e81ef6b4b5eee99c47f42e8dc5575bff6c00383fbf38577601726c766af34e",
    "class": "B",
-   "status": "not_created",
-   "note": "移植が必要：0019 対象外に伴い解除種別なしの扱いを確認する。フェーズ2b で作成"
+   "status": "created",
+   "note": "フェーズ2b で作成済み：chrome_browser_main_win.cc のセクション（0019 の解除種別保存コード）を除外し、残りは Windows 版と同一。種別ファイルが無い場合は ReadUnlockKind() が空文字列を返し pw を送らないため追加変更なし"
   },
   {
    "path": "scripts/ci/lumo_patches/0047-lumo-settings-hub-font.patch",
@@ -466,10 +466,10 @@
    "source_repo": "seasea1010/Lumo-Browser",
    "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
    "source_blob_sha": "777f6005e2d9ef9262c29ab63b20aca22ae224af",
-   "sha256": "c716b4e0b222e873bdd3d9381eb9ac5deb2793c28a0c242ded055c70ba60dd5d",
+   "sha256": "5f7404b56fc92f4bfb26d52fb50cbe05727fd52cefea7e1b92621e2cc9850eae",
    "class": "B",
-   "status": "not_created",
-   "note": "移植が必要：フォント列挙を EnumFontFamiliesExW から fontconfig（FcFontList）へ置き換える。フェーズ2b で作成"
+   "status": "created",
+   "note": "フェーズ2b で作成済み：EnumerateInstalledFonts に fontconfig 実装（FcFontList＋FC_FAMILY）を IS_LINUX ブロックで追加。settings の impl ターゲットには //third_party/fontconfig が public_deps で届かないため、既存 is_linux ブロックに直接 dep を追加"
   },
   {
    "path": "scripts/ci/lumo_patches/0048-lumo-github-extension-updater.patch",
