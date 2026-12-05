@@ -1,0 +1,12 @@
+Package: lumo
+Version: @VERSION@
+Architecture: amd64
+Maintainer: seasea1010
+Section: web
+Priority: optional
+Depends: @DEPENDS@
+Description: Lumo — Thorium-based Chromium fork (Linux)
+ Lumo is a Chromium browser built from source in the Thorium style,
+ with Google Sync (the owner's own API key), Japanese-localised
+ chrome://flags, the Lumo Monitor and Labs pages, and bundled
+ extensions. This package installs the browser under /opt/lumo.

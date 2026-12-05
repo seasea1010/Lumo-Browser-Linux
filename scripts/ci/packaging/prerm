@@ -1,0 +1,16 @@
+#!/bin/sh
+# Lumo .deb prerm — undo the update-alternatives registration.
+set -e
+
+case "$1" in
+  remove|deconfigure)
+    if command -v update-alternatives >/dev/null 2>&1; then
+      update-alternatives --remove x-www-browser /usr/bin/lumo || true
+      update-alternatives --remove gnome-www-browser /usr/bin/lumo || true
+    fi
+    ;;
+esac
+
+#DEBHELPER#
+
+exit 0

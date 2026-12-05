@@ -1,0 +1,25 @@
+[Desktop Entry]
+Version=1.0
+Name=Lumo
+GenericName=Web Browser
+GenericName[ja]=ウェブブラウザ
+Comment=Browse the World Wide Web
+Comment[ja]=ウェブを閲覧します
+Exec=/usr/bin/lumo %U
+Terminal=false
+Type=Application
+Icon=lumo
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml_xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[ja]=新しいウィンドウ
+Exec=/usr/bin/lumo --new-window
+
+[Desktop Action new-private-window]
+Name=New Private Window
+Name[ja]=新しいプライベート ウィンドウ
+Exec=/usr/bin/lumo --incognito

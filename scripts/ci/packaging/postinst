@@ -1,0 +1,24 @@
+#!/bin/sh
+# Lumo .deb postinst — kept minimal (plan §4.6):
+# register with update-alternatives so Lumo appears in the
+# default-browser choices, and refresh icon/desktop caches.
+set -e
+
+case "$1" in
+  configure)
+    if command -v update-alternatives >/dev/null 2>&1; then
+      update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/lumo 40 || true
+      update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/lumo 40 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+      gtk-update-icon-cache -q /usr/share/icons/hicolor || true
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database -q /usr/share/applications || true
+    fi
+    ;;
+esac
+
+#DEBHELPER#
+
+exit 0

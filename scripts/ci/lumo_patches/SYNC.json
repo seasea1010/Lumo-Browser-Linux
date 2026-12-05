@@ -1,0 +1,895 @@
+{
+ "source_repo": "seasea1010/Lumo-Browser",
+ "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+ "generated": "2026-12-05",
+ "entries": [
+  {
+   "path": "scripts/ci/lumo_patches/0001-lumo-install-static.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "705ef84a6e7027446a1ce1dc3cf2f3ca2163f287",
+   "sha256": "e2fcd8d54b9f4f8f8e0f18aee444003d59628b4697054b408ff565dfe77954e3",
+   "class": "C",
+   "status": "skipped",
+   "note": "chrome/install_static は Windows インストーラ専用。Linux ではコンパイルされない"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0002-lumo-branding-file.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "eae0638931ea2045363e11684ad4506b8e0a0eba",
+   "sha256": "201bf6575daccaae50468c84aa2f1c81ba0d422569b9e0aecc1e8a1203a5ecc8",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0003-lumo-version-page.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "f5ed3301b5c2b5a28a11dc270105aabfe811923a",
+   "sha256": "8bdae297eea5bcb155e19458622a9d1e56a273c2deb821f994f8bf965a42e544",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0004-lumo-version-page-css.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "e0160c570cad358c87cb8c6d2d7c371d71df213c",
+   "sha256": "31e879b4d458c902a497e7924ed5f7ef301cc05e214df9372aa43dd5e33b5600",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0005-lumo-thorium2024-default-on.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "dcfd86d60bf9922a97ac245d81062056a00b4b2d",
+   "sha256": "c31a832970f740c824f73516a963eb110f7caf5fdfc717fe4a3ad06305f1432f",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0006-lumo-glic-menu-restore-flag.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "66bfbe357c63c4e9467dc425c2a4b17e2cac0dcd",
+   "sha256": "2b03939427cf57703006a7af8a6040ec651606de0394be3127f315f4e76b0611",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0007-lumo-launch-thorium-profile.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "ae5fb9db04ea487a478fc6884908eb9e43fa2409",
+   "sha256": "fb786baa69357a6ba66d6d6e7ac120e7b38104f379043f1587750d0faa9ffc34",
+   "class": "B",
+   "status": "not_created",
+   "note": "移植が必要：Thorium プロファイルのパスを Linux 向け（~/.config/thorium、XDG_CONFIG_HOME 優先）に分岐する。フェーズ2b で作成"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0008-lumo-dev-stage-label.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "ba5c89822b863f81a1c56d5133db26ebc0dccf0a",
+   "sha256": "ad95b79a033af9d89a95bba31f236d88271cca48e48bf213d6a3a0c19ee871fc",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0009-lumo-sync-test.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "4db3d555217eddcf9be0aacd7037aec2c538442c",
+   "sha256": "fbf217a41aabc739c93e982322c9eb4f9ce0439653478c1d8a1b24c5416fee48",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0010-lumo-welcome-flow.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "be5c8da3569055804390e894d0cb7e678cb9d8e5",
+   "sha256": "e68685a0086a28cda2b23d7826236c21c12049b3ec48921b4eff629a4f804dbd",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0011-lumo-labs-experiments.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "40b5783bdf8ee689e7e1d35ac43007155fb8784d",
+   "sha256": "ba0b34334832a86a5a307da5d533ede6ead297436bae2bcdbbcad0c51e5adb2f",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0012-lumo-thorium-profile-launch-flag.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "faaed12f2e878f6e8dea8404818002c07cbf86fd",
+   "sha256": "ec384551883e2710d5dfabf3eeb4f4f033bc81f0fb97c4a06d18f8f5faec8271",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0013-lumo-ua-chrome-brand.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "c1b73fc54086c222060e4503fee110eb277240a0",
+   "sha256": "50794d3754b8eaf8c4f722fb61bd4dab95c6bdac752bf6d531cce363fb15508c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0014-lumo-relaunch-renamed-exe.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "7a3f62fa4d5108bbbe9b32574c18b3f201bcc043",
+   "sha256": "bbce719586dd26924f15f62da5c3824fc0a672dd27a46719e79c0b2d1822e0d2",
+   "class": "C",
+   "status": "skipped",
+   "note": "upgrade_util_win.cc は Windows 専用ファイル。Linux では問題自体が起きない"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0015-lumo-dark-mode-schedule.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "9d9613d1a1aeb50a412b6d25a87b41f3bd4c65e6",
+   "sha256": "04b06726ee9b7364b660a9855a1d63dbc15d9fea9372b7b463126d8357b75072",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0016-lumo-tracking-protection-strict.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "d7f481ff0a9c7041515112fed9bfcde804969d9f",
+   "sha256": "1446acdafb8cb9cbc75bc3b45832c592c4df5d882c7a02dce58988b454d6efd4",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0017-lumo-full-page-screenshot.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "9abe47f33ae38f2da17eebc7f054535cd8aca2b3",
+   "sha256": "e6bd134911eef17a906029f9c1a90b2a86e05e246ed9300b03186118dcd8661a",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0018-lumo-tab-group-session-save.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "92a49f94bd9f0fd56102a167457c04c1969cb658",
+   "sha256": "bc626272d4423228bbf98d5db19debd12e23f0c93c9ae0d4ab02a376e800d935",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0019-lumo-startup-password-lock.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "907ac14f42ce08219adb5b56f4e7e01161ec5cf0",
+   "sha256": "4ccaddc021ea4017fc71cb790cf8afe1b4bc757b69b1245917116435287a20df",
+   "class": "excluded",
+   "status": "skipped",
+   "note": "対象外（2026-12-05 せあの決定：Linux 版では起動時パスワードロック機構自体を入れない）"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0020-lumo-debugger-reporter.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "994ca017bf1f841c73e1c2305c095342b7293e43",
+   "sha256": "3ff0332d6e2a3fb39ebaf1ccff78a84c0db0ecf69627d53fd0e9926997cf580c",
+   "class": "B",
+   "status": "not_created",
+   "note": "移植が必要：upgrade_util_win.cc の Windows 専用ハンクを落とす。フェーズ2b で作成"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0021-lumo-memory-saver-fastest-tier.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "0b0c1965d5cbefdbab1c22453e8e299ef661f68c",
+   "sha256": "b39ab4f454f61a2405029a55bf67f9b14eedaeefbe0d5defaaaa50fcecec7107",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0022-lumo-monitor-page.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "4211b396c7352321fe391685412b757e3e065aca",
+   "sha256": "a99cdc788b60134304e29134b12a971c5c40cc4417bb3b32063ef867039488e8",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0023-lumo-url-scheme-alias.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "89dbe59167ac7deb57a37ba42db97c199ec9503c",
+   "sha256": "e1520d6ac57ccc3d56bf20242c38f6d573fb8c47cfb3659ee73c2dc8aac68d24",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0024-lumo-devtools-default-language.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "fab997786ff7ad37e7dddc856bb3c52c28d41a79",
+   "sha256": "172be5e6bdff24a2aad3d0b381a89dfb5dfea23587d20e61db9decc732c8124d",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0025-lumo-upgrade-welcome.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "2a88da21b4f6f49b1b5096bd5f7dee5cfc54dde8",
+   "sha256": "004fe5dd6ff8db0430325b327df9f995a44e374bf35719ee2d8596f647cf761c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0026-lumo-ubo-scope-and-updates.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "318dd27a21a2b96a72c98540eb3c60ca7341e90d",
+   "sha256": "154cc1e96e37925b915fc91827e042f5cbf12ced2e0d83d1e193f1dc277f2175",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0027-lumo-chrome-info-viewer.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "e6bb523fbc6d70b1b8a5b1f7c033bff78cfd4f49",
+   "sha256": "9a62ca90de804c3faac780bd57a73d06563817239ffcf93396fbd4a7a1c83c8b",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0028-lumo-tools-page.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "2738ab061d9087bfe1b73bb9703e6a1557a3a5a7",
+   "sha256": "d827b370e2587397b67bcc25930675e1a6ab9c9b6ce625ee43570b8bf327f4ff",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0029-lumo-tools-grit-first-id.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "548c72f2b52a41d20980695998bd3a4632f80765",
+   "sha256": "611df7ed35cb2fd5a0f29c9133d269f6d037c182c082a69f0f2933ad9580975e",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0030-lumo-display-url-scheme.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "73c2a64c28fe4de44940b34cd6a53dbf2742f8b5",
+   "sha256": "2459ac0ada3300b4a6062570195a343ab8726448fc01f43d4ac97a70065986a0",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0031-lumo-https-first-default.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "07b08abb0075378207263d242a5374f1b2d4068e",
+   "sha256": "95643acc8d72acd08fabee65664f956178977051a3ffa633acf87241b2220698",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0032-lumo-session-restore-default.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "370191ee022971ad010b3877695406b3d8fd7f52",
+   "sha256": "79a895fb09ddde180f304d7a6cf2f994efdc1c22c6c85c7d4c6eee3bfde0428d",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0033-lumo-memory-saver-default-on.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "197777841466bc7d7c94e550ccc18c2299946dda",
+   "sha256": "11a4f690ff026fcde45e690962debaa488fd01348671e41b58ffcb38d101e75c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0034-lumo-restore-tab-button-default.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "664eda370d48f9dc292d48a0d504399168d1f748",
+   "sha256": "724776573671301c6e804da9d7b0e1622a989aed6c5351299a4ce99eb8d4b8b5",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0035-lumo-double-click-close-tab.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "88c194759812d8241790363f570e8976d856a49f",
+   "sha256": "bd6b4bde85695c07b59de02d4d7586bf1e517b9db56f4c6466d5782ffc28aa34",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0036-lumo-tools-extensions-section.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "ac5556caaaf53026b8af75b216ffcc37dd09306a",
+   "sha256": "06fe44ba27dad7b6d93aa998e06e6f2dd1b43670c8fd8bdb3661293838dfd35e",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0037-lumo-sidebar-feature-and-prefs.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "e2b8c7867384313fdf885cc100f9433bdfb97555",
+   "sha256": "7f806de6be01320a331e5a867144d808bb4927d1f34f17b95ccfe1413a7983b0",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0038-lumo-sidebar-panels-and-bar.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "4529cdda552b6baa5653ad1e38eeea37f4104e59",
+   "sha256": "b0ceaaafe50141b6b8052ff6aa87ce52d3aea7cdac373d30b2a87e53cf55e185",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0039-lumo-sidebar-media-panel.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "8122767852abc45ebe4db3ffb2bd2879195e450c",
+   "sha256": "3a67e0084f0369cded31ee3ed83c9cbdea575125eec853a89c1e5ba7413767c8",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0040-lumo-easter-eggs-titles.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "876cad09dd7550319114662c88c518b332c55d2b",
+   "sha256": "3490389cb6610ba684fcd1fb70fd5f5442c5b7b08ce69f85ababc9ffe63b2f1c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0041-lumo-hover-close-button.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "47051b9643919194efd0546daacaab197d002285",
+   "sha256": "6722e0d48b9aad8b4a0f90a275d1e2e1322d53a2d98dde02efc08df783b85202",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0042-lumo-discard-tab-menu.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "b23df567b910c496d29506a6922020ce6f7d7f32",
+   "sha256": "16a13907728fbcfbabf6438cf60f2523e84ca5256b23efa7146d52d97a7b381a",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0043-lumo-forcelist-relax.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "a64747b0ca22aad007eeb6a162aa5f4b210af785",
+   "sha256": "b9774831844266aa228d68097f69bb948a75c3da7c815766985da08e77cdf7c9",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0045-lumo-exe-name.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "807fd4003af85c2362078141681f4bf95a0456b7",
+   "sha256": "2950065d2a288105991f51a4b8b075c740a3d66aef869fd4fba075232478a2a0",
+   "class": "C",
+   "status": "skipped",
+   "note": "mini_installer 等 Windows インストーラ系。Linux のバイナリ名は GN 出力＋.deb 配置で扱う"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0046-lumo-launch-notify.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "0cd7627dd2edcd8cace11eea4bbc23ac3bca90eb",
+   "sha256": "1b59765589d2c3e9f873757a462cc5c5d2c7b95efdf8f82b653e0b18aca918fa",
+   "class": "B",
+   "status": "not_created",
+   "note": "移植が必要：0019 対象外に伴い解除種別なしの扱いを確認する。フェーズ2b で作成"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0047-lumo-settings-hub-font.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "777f6005e2d9ef9262c29ab63b20aca22ae224af",
+   "sha256": "c716b4e0b222e873bdd3d9381eb9ac5deb2793c28a0c242ded055c70ba60dd5d",
+   "class": "B",
+   "status": "not_created",
+   "note": "移植が必要：フォント列挙を EnumFontFamiliesExW から fontconfig（FcFontList）へ置き換える。フェーズ2b で作成"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0048-lumo-github-extension-updater.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "ba415deab8261b2d1c42ca18e066ab8e4bb369cb",
+   "sha256": "1758a0e5722215cdec8b48b5dda2a14288ca983ad401826af356d7e511279ca1",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0049-lumo-github-extension-updater-webui.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "f3b106739ed2086c34805e2a11df32b6a8458e20",
+   "sha256": "8a53993a5cadeb00239948707abe3951b3493b1bd0e018424c35cf697bf21964",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0050-lumo-ntp-customize-prefs.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "ef752f70c87b15dc1baede90e6bb5ee3800ca6bb",
+   "sha256": "91a1c5ad0f42db311f7c57d6a93baa2e8999006197b17cbbd603bbc35de24d24",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0051-lumo-ntp-customize-panel.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "b189bd98f171cd84e54c67ed52ed573153aea173",
+   "sha256": "5dccfe0a0d554f90ac97cb2439a540b4f2bdac10a06b67ad72b573d897c7f436",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0052-lumo-ntp-rendering.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "edc02a356830aef41127ce6938bbe7d6797aabef",
+   "sha256": "2b022db642e95ffecde853d88af0daa74745998ae57ecfa4b44cadcdcbc8eaa3",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0053-lumo-legacy-chrome-send.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "fbcebffb97299682bf865368c4ef39c229637049",
+   "sha256": "e2fa5da046d26d1976be2a5e2e3667317489628ae24b8c18c73f71be12eec4b4",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0054-lumo-debug-milestones.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "2cdaf1f9140e4c9747f3aa0a10390379e56aaee6",
+   "sha256": "78055807a84dc144007d635a3ce46c19d0e207fc5b6eacd54d5b961e171d1e1b",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0055-lumo-firefox-xpi-core.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "0906b8d0bab22fb81c356c0fee33c33ebc1f6f5d",
+   "sha256": "6f882ceed62430a63a297488362c0e8104840bc8ef73e0e18a25aec5c1912838",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0056-lumo-firefox-xpi-install-paths.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "d5eb232fff658901e920cec34cf5867a643598ef",
+   "sha256": "54f1d6e5b70dbf3a2ca6fba7c9d0382543ee0894d535e964b6d53f68b52641e6",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0057-lumo-firefox-browser-shim.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "757e80ecb33d50a11f657cb5f2bd723a2d226cb3",
+   "sha256": "3c60bb5f6898ed5d2cd42f0a004420c21361ff665ca4cb183044928b1b6eb828",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_patches/0058-lumo-amo-user-agent.patch",
+   "kind": "patch",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "dae5cb72ca1e79596a8c61adc2f3ccec96bf0c85",
+   "sha256": "981bb9bf9eab22a35ad3f61d4e06009dabcaf43e4847139e3ae393fe7a1071b3",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/app.ico",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "9f3ba5dc788fc9cdf9fadaeed1752059182d59ae",
+   "sha256": "792399f3a0a6841814d31ef3eeca37d04d9886c00c3245ee6752994b6c2b588c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo.svg",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "eec5c1c1b3e9fb405798c7c530b8ca77b68a97e2",
+   "sha256": "5aea1d1db16061048f09421a27061f4ee8387789906c137f2d39c0fd414834b2",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_128.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "77c57081ba77de14368c25d300448350d04f6ca8",
+   "sha256": "2bd807a055ea410d4a41bd3ffedcf9c1c12c714a7c74220d03f7f066ea11fa86",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_16.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "a32b085df7e22914fc44832b69edd781b31ca422",
+   "sha256": "58c96ee44ed442c3735721e8aecb022eae2a348fbefc82b817aef1a47eb8d551",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_24.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "8b94789cbe341da2f804746d586caea937b158be",
+   "sha256": "28edf0fc9a187164aa45a8d5fca1c7b9275b25ccb1678c081d960e9a6783dffb",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_256.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "6a546e3ec00a72b24425b9e52d0a43a5e2e2e4aa",
+   "sha256": "e3bbf6155167928eee95323568be635350abd7eb3346de3a9a430e1546edcba4",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_32.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "2d41dffc8a3cf760c43b558fa55fce5ca7067e4d",
+   "sha256": "67fe181d748580ad6432aba266185e06a498c6f26fc1395656c2d95132b529d3",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_48.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "f1650dd5182e3d51b72e18684c518c5e1ba04f96",
+   "sha256": "0090fe3ae0c29dffd5cdfc12d4f765ef0be0bf6bc318709477165f0cbb56fef6",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_64.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "66e446268be0ca845e1cf4458ead0a5ccfd0f8a5",
+   "sha256": "12083e445368bc10aac976a4c40648dcd90fac752e82869e6d62341bdfa046e6",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_animation.svg",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "2fdbdc9464a0b9862859acbf8ef4d8ceecf97c7f",
+   "sha256": "88dd69922b701b613e3fc0c1f135127b02c783890194788252f9e4106a393cad",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_name_22.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "5f13884784b89f61aef47878bbdfd05da7fc06c8",
+   "sha256": "58431bf98af5ac5e25be143acea76bbad58270049bedbc39fe72c9ff227f2c1c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_name_22_white.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "c92faf342b7acdb1c93d7728921cc77a7e148184",
+   "sha256": "51d376c1fc423c55822e70c5ff582ab7a9af6b673b42d1fe3bf7d3a7274ac434",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_name_44.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "7c49d3dbc3e982c35dcc7410c1940fd3b6001776",
+   "sha256": "f4e4af2f801fec23f4feecc9fc4fb742b24907bf3990bddb3f86d4e691b04417",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/product_logo_name_44_white.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "7403b68f279eff19dd429620e5d3cb24fe4cb5e6",
+   "sha256": "994d55df9520b8bd93f42af2a417840fc765a41f9a18571e15f6a530b190a4a2",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/tiles_logo.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "80111816e35c4e3df0ae030ec960c3d9af6dec2c",
+   "sha256": "ce2152ef8942194b43f4244d364d7cdda12c34a90ede1986531e986c4ceb8901",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/tiles_small_logo.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "f92e4b7e0384d3b3eeea1f7c2a1d0f0571e23c22",
+   "sha256": "113163dc7012cd563f8affcb1171cdc8dda3216d989980ea51cc55d80d058718",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/wordmark.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "2920a6001a921e7ed25d82ea66dd8e2583b490af",
+   "sha256": "ab28f5c8e65bb13d2c49b9d4b69d8cfa2f0d35bfcf719159e93df1f5752fc451",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_branding/wordmark_white.png",
+   "kind": "branding",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "abbaa607e82debe3879193aa17aab00739bcb9ee",
+   "sha256": "85ce1110d0f9fdebcfe36daa6dc9f84cf5f6b7b085a9c44dc82b562acda0a79b",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_flag_translations.json",
+   "kind": "translations",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "5c1da6e68db82697b05e16fc001b16164f82d5e0",
+   "sha256": "dd491a0553954fe6f00edbd6f7b3387d1ffc1383734e667d2971344697445e41",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/README.md",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "c10a16639ff6146e3754dce6650b9a6f02be53a6",
+   "sha256": "75d2acb624956ee38b3e5ea3292f4f00d72a4b64549f30ddca33796f880126c2",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/background.js",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "fd0e3b7ffaa552124b638f6921f206db331e5473",
+   "sha256": "94991b33329ce7d41421f9ce3fd737f3e34794cf925953c4346b9d7aedf1c9f4",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/icon128.png",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "edd210f555f093f20100d718c309e069d925c8db",
+   "sha256": "5d83b21f5abd31a404bdee9036103e9bbc73141bcd92516772cfe17b05071033",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/icon16.png",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "c154a2f05bd659085e189f0b2b65370bd5ee81a8",
+   "sha256": "59a5f5fade15b65056e7d98cf713de1ee4e2aa9410613f6d84f26bf23c47086e",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/icon48.png",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "d2c8f2c36833b05be6442043b478c6f1d847ce56",
+   "sha256": "c22b218e293e9e70d04d36016f7dd8eed821e3b9d9b2cdd49dcc0af41d58ed2b",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/manifest.json",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "ec6aa8520e3a8bd974371f6810e2b0d840fd3926",
+   "sha256": "5deac47537afb939d0873036cbda12fd90679431d59cccc3e79bdafea93cd1db",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/viewer.css",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "6f82eca1833a1ae50bb7f77343b28ed5570012a6",
+   "sha256": "d693e22236b3c5f2f2adb199858194bc3bff94e6321fcc1bd2df40076568ffad",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/viewer.html",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "de247f45175b86239cdaf406aed5ee29e5477346",
+   "sha256": "f6a1db30ad2ca025394e1ba9817ea90d9370f7c4ce581a0596c9905a10538d7a",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer/viewer.js",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "26a9ee054b21280d3dc48556fd7ced53cdbf04c6",
+   "sha256": "51c3cd60511112d3909116fbc4b370e02a7c39b1f241bcf9e245f240a853f727",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer_1.0.0.crx",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "d80b28b061facfcf9a01bb45bd3f95fe9e38eeb3",
+   "sha256": "c81bffd8939ed86f73bf9cd2d35b3dafc9fe30d437ffeb01ea01953922eb4f6c",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/chrome_info_viewer_key.pem",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "6b6f8aea338e5876a143f217950d78cc7adf6a9e",
+   "sha256": "4cb9a0208037bdc765811e8b8a7cbbdc8ce114774f800d55e072f2d62e446acf",
+   "class": "A",
+   "status": "synced"
+  },
+  {
+   "path": "scripts/ci/lumo_extensions/pack_chrome_info_viewer.py",
+   "kind": "extensions",
+   "source_repo": "seasea1010/Lumo-Browser",
+   "source_commit": "3e42d69b289a1d59c0542c9a5eda4a6d7bea99c3",
+   "source_blob_sha": "d1d1d89aec7187e73b5b4ef12a9ca1806a4113fd",
+   "sha256": "d2c7d3e833e13b419c053bb4bfebf7f3d9eadde9840ed4843e4ffe52086ee68f",
+   "class": "A",
+   "status": "synced"
+  }
+ ]
+}

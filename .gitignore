@@ -1,0 +1,16 @@
+# ビルド成果物・中間生成物（リポジトリに含めない）
+out/
+build/
+build-state/
+*.zip
+*.tar
+*.tar.zst
+*.deb
+deb-root/
+chromium-*/
+thorium/
+depot_tools/
+__pycache__/
+*.pyc
+.lumo-build/
+args.gn
