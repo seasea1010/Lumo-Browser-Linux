@@ -4391,6 +4391,19 @@ def write_args_gn(args, ctx):
             "ChromeOS; refusing to write an args.gn that gn gen "
             "will reject on Linux"
         )
+    # The build runner is siso, pinned explicitly: without
+    # use_siso in args.gn, autoninja falls back to its default
+    # detection, which flips to ninja on a checkpoint-resumed
+    # tree (the out dir already carries siso state, so autoninja
+    # refuses with "Run gn clean before switching from siso to
+    # ninja" — Lumo Linux #5, build-1). Refuse loudly here
+    # instead of failing after hours of compile.
+    if not re.search(r"^\s*use_siso\s*=\s*true\b", text, re.MULTILINE):
+        raise StageError(
+            "args.gn.linux.example does not pin use_siso = true; "
+            "without it autoninja's default detection can flip "
+            "to ninja on a resumed tree and refuse to build"
+        )
     # Windows-only GN arguments that must never (re)appear in
     # the Linux template (bug check AR-4 / AR-2): the iterator-
     # debugging switch is documented by Thorium as Windows-
