@@ -4292,6 +4292,17 @@ def write_args_gn(args, ctx):
             "refusing to write a Windows-flavoured args.gn for "
             "the Linux build"
         )
+    # RLZ is Windows / Apple / ChromeOS only: gn gen asserts
+    # (//rlz/buildflags/buildflags.gni) if enable_rlz is true on
+    # Linux. Refuse loudly here instead of failing mid-build.
+    if re.search(r"^enable_rlz\s*=\s*true\s*$", text, re.MULTILINE):
+        raise StageError(
+            "args.gn.linux.example enables RLZ (enable_rlz = true), "
+            "but RLZ is only supported on Windows, Apple and "
+            "ChromeOS; refusing to write an args.gn that gn gen "
+            "will reject on Linux"
+        )
+
     if 'target_os = "linux"' not in text:
         log("WARNING: args.gn.linux.example does not set "
             'target_os = "linux"; continuing with the template '
