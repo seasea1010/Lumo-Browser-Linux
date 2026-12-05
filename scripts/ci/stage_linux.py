@@ -4302,7 +4302,6 @@ def write_args_gn(args, ctx):
             "ChromeOS; refusing to write an args.gn that gn gen "
             "will reject on Linux"
         )
-
     if 'target_os = "linux"' not in text:
         log("WARNING: args.gn.linux.example does not set "
             'target_os = "linux"; continuing with the template '
@@ -6622,10 +6621,11 @@ def scan_ninja_outputs(out_dir):
     """Index a gn output dir's build statements.
 
     Returns (outputs, obj_by_basename): every build output path
-    (forward slashes), and for .obj outputs a basename -> [paths]
-    index. Parsing the .ninja files directly keeps preflight
-    independent of which ninja frontend (ninja vs siso) the build
-    uses and of its -t tool support.
+    (forward slashes), and for object outputs (.o on Linux, .obj
+    on Windows) a basename -> [paths] index. Parsing the .ninja
+    files directly keeps preflight independent of which ninja
+    frontend (ninja vs siso) the build uses and of its -t tool
+    support.
     """
     outputs = set()
     obj_by_basename = {}
@@ -6647,7 +6647,12 @@ def scan_ninja_outputs(out_dir):
                     continue
                 output = _ninja_unescape(token).replace("\\", "/")
                 outputs.add(output)
-                if output.endswith(".obj"):
+                # Linux objects are .o; .obj is the Windows form
+                # this scan was ported with. Indexing only .obj
+                # made the scan find nothing on Linux (build #3:
+                # all 71 Lumo-touched .cc files reported "no
+                # object target").
+                if output.endswith((".o", ".obj")):
                     basename = output.rsplit("/", 1)[-1]
                     obj_by_basename.setdefault(basename, []).append(
                         output
@@ -6684,8 +6689,13 @@ def preflight_ninja_targets(out_dir, cxx_sources):
     missing = []
     for rel in cxx_sources:
         basename = rel.rsplit("/", 1)[-1]
-        obj_name = basename[: -len(".cc")] + ".obj"
-        matches = obj_by_basename.get(obj_name, [])
+        stem = basename[: -len(".cc")]
+        # Linux objects are .o, Windows objects are .obj; the
+        # lookup was ported from Windows and only knew .obj, so
+        # on Linux it matched nothing (build #3).
+        matches = []
+        for ext in (".o", ".obj"):
+            matches.extend(obj_by_basename.get(stem + ext, []))
         if not matches:
             if rel in PREFLIGHT_MUST_INCLUDE_CXX:
                 missing.append(rel)
@@ -6708,7 +6718,7 @@ _PREFLIGHT_MAX_REPORTED_FAILURES = 50
 _SISO_FAILED_ACTION_RE = re.compile(r"^FAILED:\s+.*?\sACTION\s+([^\s(]+)")
 # Plain ninja's FAILED line names the output file, optionally
 # preceded by a bracketed exit status:
-#   FAILED: obj/chrome/browser/foo.obj
+#   FAILED: obj/chrome/browser/foo.o
 _NINJA_FAILED_RE = re.compile(r"^FAILED:\s+(?:\[[^\]]*\]\s+)?(\S+)")
 # siso's progress line for a failed action:
 #   [8198/25317] 39m50.68s E ACTION //chrome/...:lint_ts(<config>)
