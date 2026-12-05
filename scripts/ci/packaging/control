@@ -4,6 +4,7 @@ Architecture: amd64
 Maintainer: seasea1010
 Section: web
 Priority: optional
+Installed-Size: @INSTALLED_SIZE@
 Depends: @DEPENDS@
 Description: Lumo — Thorium-based Chromium fork (Linux)
  Lumo is a Chromium browser built from source in the Thorium style,

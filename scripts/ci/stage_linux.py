@@ -71,12 +71,12 @@ import ctypes
 import hashlib
 import io
 import ast
-import hashlib
 import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -252,11 +252,13 @@ def run(cmd, cwd, env=None, timeout_at=None, graceful=False,
     Returns its exit code. Raises BudgetExpired if timeout_at passes
     before the command finishes.
 
-    graceful=True (ninja on Windows): on timeout, send CTRL_BREAK to the
-    child's process group (like Helium's GenerateConsoleCtrlEvent), wait
-    up to 120s for a clean stop, then terminate/kill. Ninja stops
-    starting new edges and finishes the running ones, so its build
-    state stays resumable.
+    graceful=True (ninja): on timeout, signal the child's whole
+    process group -- CTRL_BREAK on Windows (like Helium's
+    GenerateConsoleCtrlEvent), SIGTERM on Linux (the child runs in
+    its own session, so the group reaches ninja's compiler
+    grandchildren too) -- wait up to 120s for a clean stop, then
+    escalate to terminate/kill. Ninja stops starting new edges and
+    finishes the running ones, so its build state stays resumable.
 
     line_callback, when given, receives every output line (stdout
     and stderr merged, decoded as UTF-8 with replacement) while the
@@ -274,6 +276,11 @@ def run(cmd, cwd, env=None, timeout_at=None, graceful=False,
         kwargs["env"] = env
     if graceful and os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    if graceful and os.name != "nt":
+        # POSIX counterpart of the process group above: a new
+        # session makes the child a group leader, so the timeout
+        # path can signal the whole group with killpg.
+        kwargs["start_new_session"] = True
     if line_callback is not None:
         kwargs["stdout"] = subprocess.PIPE
         kwargs["stderr"] = subprocess.STDOUT
@@ -311,6 +318,32 @@ def run(cmd, cwd, env=None, timeout_at=None, graceful=False,
                             except subprocess.TimeoutExpired:
                                 proc.kill()
                                 proc.wait()
+                        raise BudgetExpired()
+                    if graceful:
+                        # POSIX: SIGTERM the whole process group
+                        # (start_new_session above made the child
+                        # its leader), with the same 120s clean-
+                        # stop window as Windows, then SIGKILL.
+                        # Signalling only the direct child would
+                        # leave ninja's compiler grandchildren
+                        # running against a tree the checkpoint
+                        # is about to zip.
+                        try:
+                            os.killpg(os.getpgid(proc.pid),
+                                      signal.SIGTERM)
+                        except OSError:
+                            proc.terminate()
+                        try:
+                            proc.wait(timeout=120)
+                        except subprocess.TimeoutExpired:
+                            log("Command did not stop cleanly, "
+                                "killing the process group...")
+                            try:
+                                os.killpg(os.getpgid(proc.pid),
+                                          signal.SIGKILL)
+                            except OSError:
+                                proc.kill()
+                            proc.wait()
                         raise BudgetExpired()
                     proc.terminate()
                     try:
@@ -464,6 +497,18 @@ def ninja_jobs():
     Same heuristic as Helium's stage action (3 GiB per job).
     """
     cpus = os.cpu_count() or 4
+    if os.name != "nt":
+        # Linux: MemAvailable from /proc/meminfo (KiB units).
+        try:
+            with open("/proc/meminfo", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("MemAvailable:"):
+                        free_gb = int(line.split()[1]) / (1024 * 1024)
+                        return max(1, min(cpus, int(free_gb // 3)))
+        except (OSError, ValueError, IndexError) as error:
+            log(f"Could not read /proc/meminfo ({error}); "
+                "using CPU count only.")
+        return max(1, cpus)
     try:
         if os.name == "nt":
             class MemoryStatus(ctypes.Structure):
@@ -497,7 +542,7 @@ def find_executable(name):
 
 
 def depot_tool(depot_tools, name):
-    """Path to a depot_tools command (handles the Windows .bat suffix)."""
+    """Path to a depot_tools command (on Windows, its .bat name)."""
     suffix = ".bat" if os.name == "nt" else ""
     path = depot_tools / f"{name}{suffix}"
     if not path.is_file():
@@ -506,7 +551,8 @@ def depot_tool(depot_tools, name):
 
 
 def python_script_tool(depot_tools, name):
-    """Run a depot_tools tool via its .py companion when it is a .bat.
+    """On Windows, run a depot_tools tool via its .py companion
+    instead of its .bat wrapper; on Linux the plain tool runs.
 
     Mirrors Thorium build.py's platform_command(): never invoke a .bat
     wrapper without its Python companion.
@@ -599,7 +645,10 @@ def _download_file(url, dest, deadline):
     request = urllib.request.Request(
         url, headers={"User-Agent": "lumo-ci-stage"}
     )
-    with urllib.request.urlopen(request) as response, open(
+    # A per-read timeout: a stalled connection must fail (and
+    # fall through to the next mirror / the retry) instead of
+    # hanging until the job timeout.
+    with urllib.request.urlopen(request, timeout=60) as response, open(
         dest, "wb"
     ) as out:
         downloaded = 0
@@ -829,6 +878,12 @@ def initialize_depot_tools(depot_tools, env, deadline):
 DELETABLE_TOOLCHAINS = (
     "/usr/lib/android-sdk",
     "/usr/local/lib/android-sdk",
+    # The ubuntu-24.04 runner's actual Android SDK location
+    # (the workflow-side cleanup list has always used this
+    # one; the two entries above are legacy paths that do not
+    # exist there, so stage-side cleanup alone never freed
+    # the SDK, the single largest deletable item).
+    "/usr/local/lib/android/sdk",
     "/usr/share/dotnet",
     "/usr/share/swift",
     "/usr/local/share/powershell",
@@ -1328,7 +1383,7 @@ def _fetch_test_fonts_archive(chromium_src, tag):
             request = urllib.request.Request(
                 url, headers={"User-Agent": "lumo-ci-stage"}
             )
-            with urllib.request.urlopen(request) as response:
+            with urllib.request.urlopen(request, timeout=60) as response:
                 blob = response.read()
             break
         except (OSError, urllib.error.URLError) as error:
@@ -2259,7 +2314,7 @@ def lumo_string_replacements(chromium_src):
 # message bodies, so the targeted replacements above can never
 # keep up. This pass replaces the word "Thorium" with "Lumo" in
 # the TEXT of every desktop message that actually ships in the
-# Windows build, and re-keys the Japanese translations to the
+# Linux build, and re-keys the Japanese translations to the
 # new grit ids (a body edit moves the fingerprint the runtime
 # looks translations up by; see _retarget_xtb_translation).
 #
@@ -2268,8 +2323,8 @@ def lumo_string_replacements(chromium_src):
 #    (desktop chrome/app + components string files). Android and
 #    ChromeOS string files are not in the list at all.
 #  * A message wrapped in <if> gates is edited only when every
-#    gate evaluates true for the Windows build (evaluated against
-#    LUMO_GRD_WINDOWS_DEFINES), so variants for other platforms,
+#    gate evaluates true for the Linux build (evaluated against
+#    LUMO_GRD_LINUX_DEFINES), so variants for other platforms,
 #    the Google-branded flavor, Chrome for Testing and titlecase
 #    variants are left alone.
 #  * Excluded by name or body (class B — keeping "Thorium" is
@@ -2299,7 +2354,7 @@ def lumo_string_replacements(chromium_src):
 # intentional remainder, and the JA entries already sit at the
 # new ids (a re-run finds no candidates and no stale entries).
 # The loud check is a post-pass invariant — zero unprotected
-# Windows-build messages still containing the word — rather
+# Linux-build messages still containing the word — rather
 # than an edit count, so a branding re-run (which legitimately
 # edits nothing) passes while a silently broken pass on a
 # fresh tree fails. Measured on the pinned tree: 819 EN
@@ -2344,19 +2399,23 @@ LUMO_SYSTEMATIC_JA_XTB_FILES = (
     "components/strings/privacy_sandbox_strings_ja.xtb",
 )
 
-# grit <if expr> defines for the Windows desktop build Lumo
+# grit <if expr> defines for the Linux desktop build Lumo
 # ships. Unknown identifiers (a future feature define) make the
 # gate pass, biasing toward replacement; every platform define
 # is listed, so other-platform variants are still excluded.
-LUMO_GRD_WINDOWS_DEFINES = {
-    "is_win": True,
+# (Bug check ST-1: this dict used to carry the Windows build's
+# values copied over from stage.py, which inverted the gate on
+# Linux -- is_linux-gated messages were skipped and is_win-only
+# ones were rewritten.)
+LUMO_GRD_LINUX_DEFINES = {
+    "is_win": False,
     "is_macosx": False,
-    "is_linux": False,
+    "is_linux": True,
     "is_ios": False,
     "is_android": False,
     "is_chromeos": False,
     "is_fuchsia": False,
-    "is_posix": False,
+    "is_posix": True,
     "is_cfm": False,
     "reven": False,
     "_google_chrome": False,
@@ -2438,7 +2497,7 @@ def _grd_text_nodes(elem):
 
 
 def _grd_if_applies(expr):
-    """Evaluate a grit <if expr> for the Windows build. The
+    """Evaluate a grit <if expr> for the Linux build. The
     pinned tree's exprs are pure and/or/not combinations of
     defines (verified); anything unparseable is drift and fails
     loudly, while an unknown DEFINE makes the gate pass."""
@@ -2446,7 +2505,7 @@ def _grd_if_applies(expr):
         return True
     try:
         return bool(eval(expr, {"__builtins__": {}},
-                         dict(LUMO_GRD_WINDOWS_DEFINES)))
+                         dict(LUMO_GRD_LINUX_DEFINES)))
     except NameError:
         return True
     except Exception as exc:
@@ -2771,7 +2830,7 @@ def lumo_systematic_brand_pass(chromium_src):
             total_ja += changed
 
     # Post-pass invariant, checked on the final file state:
-    # no message that ships in the Windows build and is not
+    # no message that ships in the Linux build and is not
     # protected may still contain the word in a text node. This
     # is what makes the pass safe to re-run (branding re-runs
     # after a setup interruption): a re-run edits nothing and
@@ -2805,7 +2864,7 @@ def lumo_systematic_brand_pass(chromium_src):
     if remaining:
         raise StageError(
             f"systematic brand pass: {remaining} unprotected "
-            "Windows-build messages still contain 'Thorium' "
+            "Linux-build messages still contain 'Thorium' "
             "after the pass; refusing to ship them.")
     return [
         ("systematic GRD pass (Thorium -> Lumo in message text)",
@@ -4178,6 +4237,30 @@ def verify_setup_fingerprint(ctx, args):
         "Lumo inputs.")
 
 
+def verify_sync_state(repo_root):
+    """Run sync_patches.py verify: SYNC.json vs. the patch files.
+
+    sync_patches.py's own docstring always assumed the setup
+    phase ran this check; until now nothing called it, so a
+    patch edited without updating SYNC.json (or vice versa)
+    reached the build unnoticed (bug check SY-1). verify only
+    reads files and compares hashes, so it is cheap and safe
+    to run at every setup.
+    """
+    script = repo_root / "scripts" / "ci" / "sync_patches.py"
+    if not script.is_file():
+        log("WARNING: sync_patches.py not found; skipping the "
+            "SYNC.json drift check.")
+        return
+    code = run([sys.executable, str(script), "verify"], repo_root)
+    if code != 0:
+        raise StageError(
+            "sync_patches.py verify failed: the patch files and "
+            "SYNC.json disagree (see above); refusing to set up "
+            "from a drifted patch set.")
+    log("SYNC.json drift check passed.")
+
+
 def phase_setup(args, ctx, deadline):
     """Thorium's setup.py: overlays + patch series + GRD rebase.
 
@@ -4217,6 +4300,7 @@ def phase_setup(args, ctx, deadline):
     of budget; if it ever happens, it fails loudly here in the
     setup phase and the run must restart from stage 1.
     """
+    verify_sync_state(ctx["repo_root"])
     done_reason = _thorium_setup_done(ctx, args)
     if done_reason is not None:
         log(
@@ -4285,7 +4369,12 @@ def write_args_gn(args, ctx):
     # The Linux template must be a Linux template: refuse the
     # Windows template or any Windows-only item (CFG guards,
     # target_os = "win") instead of writing it into args.gn.
-    if 'target_os = "win"' in text or "win_enable_cfg_guards" in text:
+    # The checks are anchored assignment regexes, not substring
+    # searches: a reformat to target_os="win" (no spaces) used
+    # to sail past the substring form (bug check ST-4).
+    if (re.search(r'^\s*target_os\s*=\s*"win"', text, re.MULTILINE)
+            or re.search(r"^\s*win_enable_cfg_guards\s*=",
+                         text, re.MULTILINE)):
         raise StageError(
             "args.gn.linux.example contains Windows-only items "
             "(target_os = \"win\" or win_enable_cfg_guards); "
@@ -4295,14 +4384,29 @@ def write_args_gn(args, ctx):
     # RLZ is Windows / Apple / ChromeOS only: gn gen asserts
     # (//rlz/buildflags/buildflags.gni) if enable_rlz is true on
     # Linux. Refuse loudly here instead of failing mid-build.
-    if re.search(r"^enable_rlz\s*=\s*true\s*$", text, re.MULTILINE):
+    if re.search(r"^\s*enable_rlz\s*=\s*true\b", text, re.MULTILINE):
         raise StageError(
             "args.gn.linux.example enables RLZ (enable_rlz = true), "
             "but RLZ is only supported on Windows, Apple and "
             "ChromeOS; refusing to write an args.gn that gn gen "
             "will reject on Linux"
         )
-    if 'target_os = "linux"' not in text:
+    # Windows-only GN arguments that must never (re)appear in
+    # the Linux template (bug check AR-4 / AR-2): the iterator-
+    # debugging switch is documented by Thorium as Windows-
+    # specific, and the CDM storage-id switch is Windows-only
+    # (the Linux template sets enable_cdm_host_verification
+    # instead). Refuse loudly rather than let gn fail -- or,
+    # worse, silently accept them.
+    for forbidden in ("enable_iterator_debugging",
+                      "enable_cdm_storage_id"):
+        if re.search(rf"^\s*{forbidden}\s*=", text, re.MULTILINE):
+            raise StageError(
+                f"args.gn.linux.example sets {forbidden}, a "
+                "Windows-only GN argument; refusing to write it "
+                "into the Linux args.gn")
+    if not re.search(r'^\s*target_os\s*=\s*"linux"', text,
+                     re.MULTILINE):
         log("WARNING: args.gn.linux.example does not set "
             'target_os = "linux"; continuing with the template '
             "as written.")
@@ -6684,8 +6788,16 @@ def preflight_ninja_targets(out_dir, cxx_sources):
         if label in outputs:
             targets.append(label)
         else:
-            log(f"Preflight: ninja target not generated, skipping: "
-                f"{label}")
+            # Loud on purpose (bug check ST-3): a generated
+            # label the scan cannot find means that project's
+            # ESLint/TS checks silently do not run in preflight
+            # -- today 37 of 74 WebUI targets take this path.
+            # The root cause (GN phony-target naming vs. the
+            # scan's coverage) is not settled, so until it is,
+            # this must not read as a routine skip.
+            log(f"Preflight WARNING: ninja target not generated, "
+                f"skipping: {label} (its ESLint/TS checks will "
+                f"NOT run in preflight)")
     missing = []
     for rel in cxx_sources:
         basename = rel.rsplit("/", 1)[-1]
@@ -7196,6 +7308,36 @@ def checkpoint(args, ctx):
         shutil.rmtree(bad_scm, ignore_errors=True)
     log(f"\nCheckpointing build root to {zip_path} (zipfile, "
         f"level 1; this can take a while for a tens-of-GB tree)...")
+    # Measure before zipping (bug check WF-1): the zip can
+    # never be larger than the tree it is made from (level-1
+    # deflate plus per-entry overhead), so if the free space
+    # cannot hold even the uncompressed tree, zipping is
+    # doomed to die midway -- today that death is the disk
+    # watchdog's exit 44, which loses the whole stage chain
+    # without a diagnosable cause. Fail here instead, with the
+    # real sizes in the log; the numbers also calibrate the
+    # extraction gate in build-stage-linux.yml, which cannot
+    # measure the tree before downloading the checkpoint.
+    tree_bytes = 0
+    for dirpath, _dirnames, filenames in os.walk(build_root):
+        for name in filenames:
+            try:
+                tree_bytes += os.lstat(
+                    os.path.join(dirpath, name)).st_size
+            except OSError:
+                pass
+    free_bytes = shutil.disk_usage(build_root).free
+    log(f"Checkpoint: build root holds "
+        f"~{tree_bytes / (1024 ** 3):.1f} GiB; free disk "
+        f"{free_bytes / (1024 ** 3):.1f} GiB.")
+    if free_bytes < tree_bytes:
+        raise StageError(
+            f"checkpoint needs ~{tree_bytes / (1024 ** 3):.1f} "
+            f"GiB for the zip but only "
+            f"{free_bytes / (1024 ** 3):.1f} GiB is free; "
+            "refusing to start a zip that cannot finish (bug "
+            "check WF-1). Free disk space or reduce the tree "
+            "before the time budget expires.")
     if _LOG_FILE is not None:
         try:
             _LOG_FILE.flush()
@@ -7206,6 +7348,7 @@ def checkpoint(args, ctx):
     zip_started = time.time()
     skipped = 0
     written = 0
+    links = 0
     try:
         with zipfile.ZipFile(zip_path, "w",
                              compression=zipfile.ZIP_DEFLATED,
@@ -7216,6 +7359,29 @@ def checkpoint(args, ctx):
                 if inner.split("/")[0] in ("_bad_scm", TARBALL_DIR_NAME):
                     continue
                 if _checkpoint_excluded(inner, path.name):
+                    continue
+                if path.is_symlink():
+                    # Store the link itself, not its target
+                    # (bug check ST-6): archive.write follows
+                    # symlinks and stores the target's bytes as
+                    # a regular file, and a symlinked DIRECTORY
+                    # is dropped entirely by the is_dir() check
+                    # below while rglob never descends into it
+                    # -- either way the link (and for a directory
+                    # link, everything only reachable through it)
+                    # was silently lost. unzip restores entries
+                    # carrying the symlink file type as links.
+                    try:
+                        info = zipfile.ZipInfo(rel)
+                        info.create_system = 3
+                        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                        archive.writestr(info, os.readlink(path))
+                        written += 1
+                        links += 1
+                    except OSError as error:
+                        skipped += 1
+                        log(f"  checkpoint: skipped unreadable "
+                            f"link {inner}: {error}")
                     continue
                 if path.is_dir():
                     continue
@@ -7238,6 +7404,9 @@ def checkpoint(args, ctx):
             f"file(s); the zip is still usable: ninja regenerates "
             f"missing state and rebuilds only the affected targets "
             f"on resume.")
+    if links:
+        log(f"Checkpoint: stored {links} symlink(s) as symlinks "
+            "(not as copies of their targets).")
     if not zip_path.is_file() or zip_path.stat().st_size == 0:
         raise StageError(f"checkpoint zip missing or empty: {zip_path}")
     secret_entries = _checkpoint_secret_entries(zip_path)
