@@ -253,6 +253,40 @@ jobs:
           # BUILD_ROOT under $HOME (the Windows zip is rooted the
           # same way and extracted at the drive root).
           unzip -q "$ZIP" -d "$HOME"
+          # Repair the placeholder .git in the Chromium tree.
+          # stage_linux.py's checkpoint zip stores files and
+          # symlinks only, never directories, so empty directories
+          # are lost between stages. The tarball tree's .git is a
+          # bare `git init` with no commits, so .git/objects and
+          # .git/refs are empty and vanish from the checkpoint;
+          # without them `git rev-parse --show-toplevel` fails in
+          # src/, depot_tools cannot locate the primary solution
+          # (there is no .gclient in the tarball tree), and siso
+          # dies at startup with "Could not find .sisoenv under
+          # build/config/siso" even though the file is present
+          # (Linux runs #5 and #7, both at build-1). Recreate the
+          # empty directories and verify the discovery chain siso
+          # depends on, failing here with a clear message instead
+          # of inside autoninja. The durable fix belongs in
+          # stage_linux.py's checkpoint() (store directory
+          # entries); it is deferred because changing
+          # stage_linux.py changes the setup fingerprint and
+          # would invalidate the checkpoint this stage resumes.
+          if [ -d "$BUILD_ROOT/src/.git" ]; then
+            mkdir -p "$BUILD_ROOT/src/.git/objects" \
+                     "$BUILD_ROOT/src/.git/refs/heads" \
+                     "$BUILD_ROOT/src/.git/refs/tags"
+            if ! git -C "$BUILD_ROOT/src" rev-parse --show-toplevel; then
+              echo "FATAL: git rev-parse fails in $BUILD_ROOT/src after .git repair; depot_tools would not find the primary solution and siso would not start."
+              exit 1
+            fi
+          fi
+          if [ ! -e "$BUILD_ROOT/src/build/config/siso/.sisoenv" ]; then
+            echo "FATAL: $BUILD_ROOT/src/build/config/siso/.sisoenv is missing after extraction; siso cannot start without it. Directory listing:"
+            ls -la "$BUILD_ROOT/src/build/config/siso" || true
+            exit 1
+          fi
+          echo "Resume discovery check OK: git top-level resolves and .sisoenv is present."
           # The downloaded zip is no longer needed once extracted;
           # deleting it frees its size before the compile starts.
           # (stage_linux.py writes its own fresh checkpoint zip to
