@@ -6,7 +6,10 @@
 #   * from_artifact=false (stage 0): start from an empty build root.
 #   * from_artifact=true (stages 1-14): download the previous stage's
 #     build-state artifact (named lumo-build-state-<prev stage>) and
-#     extract it under $HOME, then resume from the recorded phase.
+#     extract it under $HOME (stage_linux.py --extract-checkpoint,
+#     restoring nanosecond mtimes; unzip would truncate them and
+#     every resumed stage would redo the same steps -- run #9),
+#     then resume from the recorded phase.
 #     Before downloading, the workflow frees disk space: an
 #     ubuntu-24.04 runner starts with only ~14 GiB free, far less
 #     than a Chromium tree plus its checkpoint zip needs.
@@ -35,8 +38,10 @@
 #
 # Linux differences from the Windows stage workflow:
 #   * Runner is ubuntu-24.04; the build root is a directory under
-#     $HOME instead of C:\lumo-build, and the checkpoint is handled
-#     with unzip instead of 7z / PowerShell.
+#     $HOME instead of C:\lumo-build, and the checkpoint is a zip
+#     written/extracted by stage_linux.py with nanosecond mtimes
+#     (the Windows equivalent is 7z -mtc=on) instead of 7z /
+#     PowerShell. unzip is only used to list/test the archive.
 #   * Disk freeing targets the ubuntu runner's preinstalled bulk
 #     (Android SDK, .NET, hosted toolcache, GHC, Boost).
 #   * NO startup-lock secrets are passed: the Linux build does not
@@ -251,27 +256,30 @@ jobs:
           if [ "$code" -eq 1 ]; then echo 'WARNING: unzip -t exited 1 (warnings only); continuing to extraction.'; fi
           # The zip's paths are rooted at "lumo-build/", matching
           # BUILD_ROOT under $HOME (the Windows zip is rooted the
-          # same way and extracted at the drive root).
-          unzip -q "$ZIP" -d "$HOME"
-          # Repair the placeholder .git in the Chromium tree.
-          # stage_linux.py's checkpoint zip stores files and
-          # symlinks only, never directories, so empty directories
-          # are lost between stages. The tarball tree's .git is a
-          # bare `git init` with no commits, so .git/objects and
-          # .git/refs are empty and vanish from the checkpoint;
-          # without them `git rev-parse --show-toplevel` fails in
-          # src/, depot_tools cannot locate the primary solution
-          # (there is no .gclient in the tarball tree), and siso
-          # dies at startup with "Could not find .sisoenv under
+          # same way and extracted at the drive root). Extract with
+          # stage_linux.py, NOT unzip: checkpoint entries carry
+          # nanosecond mtimes in a private extra field and the
+          # extractor restores them exactly. unzip restores at most
+          # whole seconds, which changed every output's mtime,
+          # made siso's deps log stale for every step, and caused
+          # each stage of run #9 to redo the same first ~35k steps
+          # and expire its budget at ~47% (14 stages, never
+          # finished). See _checkpoint_zip_info in stage_linux.py.
+          python3 scripts/ci/stage_linux.py \
+            --extract-checkpoint "$ZIP" "$HOME"
+          # Repair the placeholder .git in the Chromium tree
+          # (belt and braces: checkpoint() now stores directory
+          # entries, empty ones included, so .git/objects and
+          # .git/refs survive; this also covers resuming an
+          # old-format checkpoint). Without them
+          # `git rev-parse --show-toplevel` fails in src/,
+          # depot_tools cannot locate the primary solution (there
+          # is no .gclient in the tarball tree), and siso dies at
+          # startup with "Could not find .sisoenv under
           # build/config/siso" even though the file is present
-          # (Linux runs #5 and #7, both at build-1). Recreate the
-          # empty directories and verify the discovery chain siso
-          # depends on, failing here with a clear message instead
-          # of inside autoninja. The durable fix belongs in
-          # stage_linux.py's checkpoint() (store directory
-          # entries); it is deferred because changing
-          # stage_linux.py changes the setup fingerprint and
-          # would invalidate the checkpoint this stage resumes.
+          # (Linux runs #5 and #7, both at build-1). Verify the
+          # discovery chain siso depends on, failing here with a
+          # clear message instead of inside autoninja.
           if [ -d "$BUILD_ROOT/src/.git" ]; then
             mkdir -p "$BUILD_ROOT/src/.git/objects" \
                      "$BUILD_ROOT/src/.git/refs/heads" \

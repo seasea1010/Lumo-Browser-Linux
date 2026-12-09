@@ -318,7 +318,7 @@ jobs:
           done
           if [ "$last_stage" -lt 0 ]; then echo 'FATAL: No build stage ran successfully.'; exit 1; fi
           if [ "$finished" != 'true' ]; then
-            echo "FATAL: Build did not finish within 15 stages (last ran stage: $last_stage). A new workflow run starts over from stage 0 — it cannot resume from this run's checkpoints (build-state artifacts are only chained inside a single run). Investigate why the build outgrew 15 stages before re-running."
+            echo "FATAL: Build did not finish within 15 stages (last ran stage: $last_stage). Investigate why before re-running: if every stage redoes the same steps (compare the done/remaining counts across stages), checkpoint resume is broken, not merely slow (run #9: zip timestamps truncated output mtimes, siso's deps log went stale, and 14 stages each redid the same first ~35k steps). Cross-run resume from this run's last checkpoint is possible via the resume-run-id/resume-stage inputs, but only while the setup fingerprint still matches."
             exit 1
           fi
           echo "stage=$last_stage" >> "$GITHUB_OUTPUT"
