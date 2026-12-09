@@ -77,6 +77,7 @@ import re
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -7284,6 +7285,107 @@ def _checkpoint_secret_value_hits(zip_path, environ=None):
 
 
 
+# --- Checkpoint timestamp preservation (Linux runs #1-#9) -----------
+# The checkpoint zip must preserve every file's mtime at nanosecond
+# precision, or resume does not actually resume. siso/ninja record
+# each output's exact mtime in the deps log (.siso_deps) and treat
+# the entry as stale when the on-disk output mtime differs, because
+# then the recorded header dependencies cannot be trusted. Plain
+# zip entries only carry a DOS timestamp (2-second granularity), and
+# Info-ZIP unzip restores at most whole seconds, so every output's
+# mtime changed across a checkpoint round-trip and every stage
+# re-executed the same first ~35k steps, hit its budget at ~47%,
+# and never reached the remaining steps (run #9: 14 stages, each
+# local:~35k / skip:~26k, Package then failed with "did not finish
+# within 15 stages"). The Windows checkpoint avoids this by zipping
+# with 7z -mtc=on (NTFS timestamps in an extra field). Here each
+# entry carries a private extra field with the mtime in nanoseconds,
+# and --extract-checkpoint (below) restores it exactly; unzip is no
+# longer used to extract a checkpoint for building. The DOS
+# timestamp is still written so plain unzip (the Package job, which
+# does not build) keeps working.
+_MTIME_EXTRA_TAG = 0x4C55  # 'LU', private extra field
+
+
+def _checkpoint_zip_info(path, rel, st):
+    """ZipInfo for one checkpoint entry, mtime preserved in ns."""
+    info = zipfile.ZipInfo(
+        rel, date_time=time.localtime(st.st_mtime)[:6])
+    info.create_system = 3
+    info.external_attr = (st.st_mode & 0xFFFF) << 16
+    info.extra = struct.pack(
+        "<HHq", _MTIME_EXTRA_TAG, 8, st.st_mtime_ns)
+    return info
+
+
+def _entry_mtime_ns(info):
+    """Nanosecond mtime from a checkpoint entry, or None."""
+    extra = info.extra or b""
+    pos = 0
+    while pos + 4 <= len(extra):
+        tag, size = struct.unpack_from("<HH", extra, pos)
+        if tag == _MTIME_EXTRA_TAG and size == 8 \
+                and pos + 12 <= len(extra):
+            return struct.unpack_from("<q", extra, pos + 4)[0]
+        pos += 4 + size
+    return None
+
+
+def extract_checkpoint_zip(zip_path, dest):
+    """Extract a checkpoint zip under dest, restoring ns mtimes.
+
+    Returns (files, dirs, links, with_ns_mtime). Refuses entries
+    that would escape dest. Directory mtimes are applied after all
+    children so creating files does not bump them.
+    """
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    files = dirs = links = with_ns = 0
+    dir_times = []
+    with zipfile.ZipFile(zip_path) as archive:
+        for info in archive.infolist():
+            rel = info.filename
+            if not rel or rel.startswith("/") \
+                    or ".." in PurePosixPath(rel).parts:
+                raise StageError(
+                    f"checkpoint entry escapes destination: {rel!r}")
+            # Lexical containment only: entries may legitimately be
+            # symlinks pointing outside dest, and resolving them
+            # would reject the checkpoint's own links.
+            target = dest / rel
+            mode = (info.external_attr >> 16) & 0xFFFF
+            mtime_ns = _entry_mtime_ns(info)
+            if mtime_ns is not None:
+                with_ns += 1
+            if rel.endswith("/"):
+                target.mkdir(parents=True, exist_ok=True)
+                dirs += 1
+                if mtime_ns is not None:
+                    dir_times.append((target, mtime_ns))
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if stat.S_ISLNK(mode):
+                link_target = archive.read(info).decode("utf-8")
+                if target.is_symlink() or target.exists():
+                    target.unlink()
+                os.symlink(link_target, target)
+                links += 1
+                if mtime_ns is not None:
+                    os.utime(target, ns=(mtime_ns, mtime_ns),
+                             follow_symlinks=False)
+                continue
+            with archive.open(info) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out, 1024 * 1024)
+            files += 1
+            if mode:
+                os.chmod(target, stat.S_IMODE(mode))
+            if mtime_ns is not None:
+                os.utime(target, ns=(mtime_ns, mtime_ns))
+    for target, mtime_ns in reversed(dir_times):
+        os.utime(target, ns=(mtime_ns, mtime_ns))
+    return files, dirs, links, with_ns
+
+
 def checkpoint(args, ctx):
     """Zip the whole build root for the next stage (Helium-style).
 
@@ -7291,7 +7393,11 @@ def checkpoint(args, ctx):
     (lumo-build/...), so the next stage extracts it at the
     parent of the build root. The archive is written with
     Python's zipfile module (ZIP_DEFLATED, level 1): no external
-    archiver is needed on the ubuntu runner.
+    archiver is needed on the ubuntu runner. Every entry (files,
+    symlinks, and directories -- empty directories included, so
+    src/.git/objects survives) carries its nanosecond mtime in a
+    private extra field; see _checkpoint_zip_info for why resume
+    depends on it.
 
     This must be forgiving about files that vanish or change
     while zipping (ninja/siso may still hold outputs): a file
@@ -7373,6 +7479,13 @@ def checkpoint(args, ctx):
                     continue
                 if _checkpoint_excluded(inner, path.name):
                     continue
+                try:
+                    st = path.lstat()
+                except OSError as error:
+                    skipped += 1
+                    log(f"  checkpoint: skipped unreadable "
+                        f"{inner}: {error}")
+                    continue
                 if path.is_symlink():
                     # Store the link itself, not its target
                     # (bug check ST-6): archive.write follows
@@ -7382,12 +7495,11 @@ def checkpoint(args, ctx):
                     # below while rglob never descends into it
                     # -- either way the link (and for a directory
                     # link, everything only reachable through it)
-                    # was silently lost. unzip restores entries
-                    # carrying the symlink file type as links.
+                    # was silently lost. The extractor restores
+                    # entries carrying the symlink file type as
+                    # links.
                     try:
-                        info = zipfile.ZipInfo(rel)
-                        info.create_system = 3
-                        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                        info = _checkpoint_zip_info(path, rel, st)
                         archive.writestr(info, os.readlink(path))
                         written += 1
                         links += 1
@@ -7397,9 +7509,26 @@ def checkpoint(args, ctx):
                             f"link {inner}: {error}")
                     continue
                 if path.is_dir():
+                    # Store directories too: empty ones (the
+                    # placeholder src/.git/objects and refs) used
+                    # to vanish between stages, which broke siso's
+                    # project discovery on resume (runs #5/#7).
+                    try:
+                        info = _checkpoint_zip_info(
+                            path, rel + "/", st)
+                        archive.writestr(info, b"")
+                        written += 1
+                    except OSError as error:
+                        skipped += 1
+                        log(f"  checkpoint: skipped unreadable "
+                            f"directory {inner}: {error}")
                     continue
                 try:
-                    archive.write(path, rel)
+                    info = _checkpoint_zip_info(path, rel, st)
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    with open(path, "rb") as src, \
+                            archive.open(info, "w") as out:
+                        shutil.copyfileobj(src, out, 1024 * 1024)
                     written += 1
                 except OSError as error:
                     skipped += 1
@@ -7519,6 +7648,17 @@ def main():
         help="Pinned Chromium tag (from Thorium's version.py)",
     )
     parser.add_argument(
+        "--extract-checkpoint",
+        nargs=2,
+        metavar=("ZIP", "DEST"),
+        default=None,
+        help="Extract a checkpoint zip under DEST restoring "
+        "nanosecond mtimes (see _checkpoint_zip_info) and exit. "
+        "The workflow uses this instead of unzip, whose whole-"
+        "second timestamps made every resumed stage redo the "
+        "same first ~35k build steps.",
+    )
+    parser.add_argument(
         "--free-disk-only",
         action="store_true",
         help="Only run the preinstalled-toolchain cleanup "
@@ -7528,6 +7668,23 @@ def main():
         "stage_linux.py's own cleanup ever ran.",
     )
     args = parser.parse_args()
+
+    if args.extract_checkpoint:
+        zip_path, dest = args.extract_checkpoint
+        files, dirs, links, with_ns = extract_checkpoint_zip(
+            zip_path, dest)
+        total = files + dirs + links
+        log(f"Checkpoint extracted: {files} file(s), {dirs} "
+            f"director(ies), {links} symlink(s); {with_ns}/{total} "
+            f"entries carried a nanosecond mtime.")
+        if with_ns < total:
+            # An old-format checkpoint still extracts, but resume
+            # will redo work whose deps-log mtimes no longer match;
+            # say so loudly instead of silently looping stages.
+            log("WARNING: some checkpoint entries have no "
+                "nanosecond mtime (old-format checkpoint); the "
+                "resumed build may redo already-built steps.")
+        return 0
 
     if args.free_disk_only:
         # Reuse free_disk_space() exactly (same allowlist, same
