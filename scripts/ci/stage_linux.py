@@ -7308,9 +7308,26 @@ _MTIME_EXTRA_TAG = 0x4C55  # 'LU', private extra field
 
 
 def _checkpoint_zip_info(path, rel, st):
-    """ZipInfo for one checkpoint entry, mtime preserved in ns."""
-    info = zipfile.ZipInfo(
-        rel, date_time=time.localtime(st.st_mtime)[:6])
+    """ZipInfo for one checkpoint entry, mtime preserved in ns.
+
+    The DOS timestamp in the zip header can only represent
+    1980-2107, and zipfile raises ValueError outside that range.
+    Build outputs can carry an epoch (or otherwise pre-1980)
+    mtime -- run #10 finished the whole compile and then died
+    here, losing the checkpoint. Clamp the DOS field into range;
+    the exact mtime still travels in the ns extra field below
+    and extract_checkpoint_zip restores it, so nothing is lost.
+    """
+    try:
+        date_time = time.localtime(st.st_mtime)[:6]
+    except (OverflowError, OSError, ValueError):
+        date_time = (1980, 1, 1, 0, 0, 0) if st.st_mtime < 0 \
+            else (2107, 12, 31, 23, 59, 58)
+    if date_time[0] < 1980:
+        date_time = (1980, 1, 1, 0, 0, 0)
+    elif date_time[0] > 2107:
+        date_time = (2107, 12, 31, 23, 59, 58)
+    info = zipfile.ZipInfo(rel, date_time=date_time)
     info.create_system = 3
     info.external_attr = (st.st_mode & 0xFFFF) << 16
     info.extra = struct.pack(
