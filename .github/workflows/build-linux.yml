@@ -475,6 +475,7 @@ jobs:
           find "$OUT_DIR" -maxdepth 1 -type f \( \
             -name 'thorium_shell*' -o -name 'thorium-shell*' \
             -o -name 'content_shell*' -o -name 'headless_shell*' \
+            -o -name 'shell_resources*' \
             -o -name 'chromedriver' -o -name 'args.gn' \
             -o -name '*_generator' -o -name 'siso*' -o -name '.siso*' \
             \) -delete
