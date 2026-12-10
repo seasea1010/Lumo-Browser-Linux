@@ -407,10 +407,15 @@ jobs:
           # bulk (obj/, gen/, toolchains, intermediates) already at
           # extraction time. The prune step below then guarantees
           # the exact package contents even if a pattern misses.
-          OUT_REL=$(unzip -Z1 "$ZIP" | grep -E '^lumo-build/src/out/[^/]+/' | head -n 1 | cut -d/ -f1-5 | sed 's:/$::')
+          # awk, not grep|head: head closes the pipe after the
+          # first match, grep/unzip die with Broken pipe, and
+          # pipefail fails the step (run #11). awk reads the whole
+          # listing and prints only the first match's out dir
+          # (fields 1-4; field 5 would be a file inside it).
+          OUT_REL=$(unzip -Z1 "$ZIP" | awk -F/ '/^lumo-build\/src\/out\/[^\/]+\// && !found { print $1"/"$2"/"$3"/"$4; found=1 }')
           if [ -z "$OUT_REL" ]; then
             echo 'FATAL: no lumo-build/src/out/<dir>/ subtree found in the checkpoint; top of the archive listing:'
-            unzip -Z1 "$ZIP" | head -n 40
+            unzip -Z1 "$ZIP" | awk 'NR <= 40'
             exit 1
           fi
           echo "out subtree: $OUT_REL"
@@ -473,7 +478,7 @@ jobs:
             -o -name 'chromedriver' -o -name 'args.gn' \
             -o -name '*_generator' -o -name 'siso*' -o -name '.siso*' \
             \) -delete
-          shell_left=$(find "$OUT_DIR" -maxdepth 1 -type f -name '*shell*' | head -n 1)
+          shell_left=$(find "$OUT_DIR" -maxdepth 1 -type f -name '*shell*' | awk 'NR == 1')
           if [ -n "$shell_left" ]; then echo "FATAL: shell files still present after prune: $shell_left"; exit 1; fi
           echo "Pruned tree: $(find "$OUT_DIR" -type f | wc -l) files, $(du -sb "$OUT_DIR" | cut -f1) bytes."
 
