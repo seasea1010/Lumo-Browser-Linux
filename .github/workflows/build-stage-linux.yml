@@ -48,9 +48,9 @@
 #     include the startup password lock at all (owner decision,
 #     2026-12-05), so LUMO_LOCK_HASH / LUMO_LOCK_HASH_2 are neither
 #     registered in this repository nor forwarded here. The launch
-#     notification secrets (LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY,
-#     a Linux-specific distribution id) ARE forwarded, like the
-#     Google API secrets.
+#     notification is likewise disabled on Linux (owner decision,
+#     2026-12-12), so LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY are not
+#     forwarded either; only the Google API secrets are.
 #   * No Windows SDK / signtool preparation; signing is not done
 #     for the .deb (see the plan, section 5).
 name: Lumo Linux build stage
@@ -309,12 +309,12 @@ jobs:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_DEFAULT_CLIENT_ID: ${{ secrets.GOOGLE_DEFAULT_CLIENT_ID }}
           GOOGLE_DEFAULT_CLIENT_SECRET: ${{ secrets.GOOGLE_DEFAULT_CLIENT_SECRET }}
-          # Launch notification (plan section 5): the Linux
-          # repository registers its own distribution id
-          # (owner-linux) and key; the values reach stage_linux.py
-          # only through this env, never through the checkpoint.
-          LUMO_LAUNCH_DIST_ID: ${{ secrets.LUMO_LAUNCH_DIST_ID }}
-          LUMO_LAUNCH_KEY: ${{ secrets.LUMO_LAUNCH_KEY }}
+          # NOTE: no LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY here.
+          # The launch notification is disabled in the Linux
+          # build (owner decision, 2026-12-12; the Windows build
+          # keeps it), so the secrets are not forwarded to the
+          # runner at all and stage_linux.py writes an empty
+          # launch config header.
           LUMO_BUILD_NUMBER: ${{ inputs.build-number }}
           # NOTE: no LUMO_LOCK_HASH / LUMO_LOCK_HASH_2 here. The
           # Linux build ships without the startup password lock
@@ -335,6 +335,27 @@ jobs:
           elif [ "$code" -eq 42 ]; then echo "finished=false" >> "$GITHUB_OUTPUT";
           else echo "finished=false" >> "$GITHUB_OUTPUT"; exit "$code"; fi
 
+      - name: Verify checkpoint carries no secret files
+        # Defense in depth: stage_linux.py excludes the
+        # Secret-bearing generated files (args.gn with the
+        # Google API keys, the launch config header,
+        # google_apis*.ninja, siso_trace*.json) from the
+        # checkpoint and verifies that itself. Check the zip's
+        # central directory here too, so a future exclusion bug
+        # cannot publish build Secrets as a downloadable
+        # artifact of this public repository. Listing only --
+        # no extraction.
+        shell: bash
+        run: |
+          set -e
+          leaked=$(unzip -Z1 "$BUILD_STATE_ZIP" | awk -F/ '$NF == "args.gn" || $NF == "lumo_launch_config.h" || $NF ~ /^google_apis.*\.ninja$/ || $NF ~ /^siso_trace.*\.json$/ { print }')
+          if [ -n "$leaked" ]; then
+            echo "FATAL: checkpoint zip contains Secret-bearing file(s); refusing to upload:"
+            echo "$leaked"
+            exit 1
+          fi
+          echo "Checkpoint secret-file check passed."
+
       - name: Upload build state for the next stage
         # Runs only when the stage step above succeeded
         # (stage_linux.py exit 0 = finished, 42 = budget expired):
@@ -346,5 +367,6 @@ jobs:
         with:
           name: lumo-build-state-${{ inputs.stage }}
           path: ${{ env.BUILD_STATE_ZIP }}
+          if-no-files-found: error
           retention-days: 3
           compression-level: 0

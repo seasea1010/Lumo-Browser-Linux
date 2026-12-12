@@ -379,17 +379,20 @@ jobs:
           df -h /
           FREE_BYTES=$(df --output=avail -B1 "$HOME" | tail -n 1 | tr -d ' ')
           ZIP_BYTES=$(stat -c %s "$ZIP")
-          # Gate tied to the checkpoint's own size (bug check
-          # WF-5): the selective extraction below writes the
-          # pruned browser tree, the tree is then copied into
-          # deb-root and packed into the .deb, so the working
-          # need scales with the archive, not a fixed 15 GiB --
-          # and if the exclusion patterns ever miss, the raw out
-          # subtree is ~25 GiB. Fail early and clearly instead of
-          # dying halfway through the extraction.
-          NEED_BYTES=$((ZIP_BYTES + 15 * 1073741824))
+          # Working-space gate: the selective extraction below
+          # writes the pruned browser tree, the tree is then
+          # copied into deb-root and packed into the .deb. The
+          # checkpoint zip is already on disk at this point, so
+          # its size must NOT be counted again (the stage-side
+          # gate makes the same point); what is needed is room
+          # for the extracted tree, the staging copy and the
+          # .deb. 15 GiB covers that with wide margin even if an
+          # exclusion pattern misses (raw out subtree ~25 GiB
+          # would still fail here first, with a clear message,
+          # instead of dying halfway through extraction).
+          NEED_BYTES=$((15 * 1073741824))
           if [ "$FREE_BYTES" -lt "$NEED_BYTES" ]; then
-            echo "FATAL: Not enough free space for packaging: $((FREE_BYTES / 1073741824)) GiB free, need $((NEED_BYTES / 1073741824)) GiB (checkpoint zip $((ZIP_BYTES / 1073741824)) GiB + 15 GiB working margin)."
+            echo "FATAL: Not enough free space for packaging: $((FREE_BYTES / 1073741824)) GiB free, need $((NEED_BYTES / 1073741824)) GiB working margin (checkpoint zip itself is $((ZIP_BYTES / 1073741824)) GiB, already on disk)."
             exit 1
           fi
 
@@ -413,6 +416,16 @@ jobs:
           # listing and prints only the first match's out dir
           # (fields 1-4; field 5 would be a file inside it).
           OUT_REL=$(unzip -Z1 "$ZIP" | awk -F/ '/^lumo-build\/src\/out\/[^\/]+\// && !found { print $1"/"$2"/"$3"/"$4; found=1 }')
+          # More than one out directory means the checkpoint
+          # carries a stale tree next to the real one; packaging
+          # whichever the zip lists first could ship the old
+          # build. Refuse instead of guessing.
+          OUT_COUNT=$(unzip -Z1 "$ZIP" | awk -F/ '/^lumo-build\/src\/out\/[^\/]+\// { print $4 }' | sort -u | wc -l)
+          if [ "$OUT_COUNT" -gt 1 ]; then
+            echo "FATAL: checkpoint contains $OUT_COUNT out directories; refusing to guess which one to package:"
+            unzip -Z1 "$ZIP" | awk -F/ '/^lumo-build\/src\/out\/[^\/]+\// { print $4 }' | sort -u
+            exit 1
+          fi
           if [ -z "$OUT_REL" ]; then
             echo 'FATAL: no lumo-build/src/out/<dir>/ subtree found in the checkpoint; top of the archive listing:'
             unzip -Z1 "$ZIP" | awk 'NR <= 40'
@@ -425,6 +438,8 @@ jobs:
           unzip -q "$ZIP" "$OUT_REL/*" -d package-extract \
             -x "$OUT_REL/obj/*" "$OUT_REL/gen/*" "$OUT_REL/toolchain/*" \
                "$OUT_REL/*_host_with_system_allocator/*" \
+               "$OUT_REL/clang_x64_for_rust_host_build_tools/*" \
+               "$OUT_REL/clang_x64_with_system_allocator/*" \
                "$OUT_REL/local_rustc_sysroot/*" "$OUT_REL/test_fonts/*" \
                "$OUT_REL/pyproto/*" "$OUT_REL/jsproto/*" \
                '*.ninja' '*.ninja_log' '*.ninja_deps' '*.lib' '*.exp' \
@@ -457,30 +472,104 @@ jobs:
         run: |
           set -e
           OUT_DIR="package-extract/$OUT_REL"
-          # Build tooling directories, not the browser.
-          for d in obj gen toolchain local_rustc_sysroot test_fonts pyproto jsproto; do
+          # Build tooling directories, not the browser. The two
+          # clang_* dirs are host toolchains that leaked into the
+          # #13 .deb (clang_x64_for_rust_host_build_tools alone
+          # was ~259 MB of the ~463 MB of build-only bulk found
+          # in that package; see the prune list from the #13
+          # inspection, 2026-12-11).
+          for d in obj gen toolchain local_rustc_sysroot test_fonts pyproto jsproto \
+                   clang_x64_for_rust_host_build_tools \
+                   clang_x64_with_system_allocator; do
             rm -rf "${OUT_DIR:?}/$d"
           done
-          # Intermediate/build files at any depth.
+          # Intermediate/build files at any depth. *.grd are GRIT
+          # inputs, *.TOC are linker table-of-contents files and
+          # *.pak.info are build metadata; none are read at
+          # runtime.
           find "$OUT_DIR" -type f \( \
             -name '*.ninja' -o -name '*.ninja_log' -o -name '*.ninja_deps' \
             -o -name '*.lib' -o -name '*.exp' -o -name '*.stamp' \
             -o -name '*.rsp' -o -name '*.o' -o -name '*.obj' \
             -o -name '*.a' -o -name '*.d' -o -name '*.runtime_deps' \
+            -o -name '*.grd' -o -name '*.TOC' -o -name '*.pak.info' \
             \) -delete
           # Top-level files that are tools or a separate developer
           # app, not Lumo: the Thorium/content/headless shells and
           # build generators never ship (same rule as the Windows
-          # package).
+          # package). The rest is the build-only bulk measured in
+          # the #13 .deb: chromedriver, V8/codegen tools
+          # (mksnapshot, torque, protoc, flatc, ...), the Vulkan
+          # validation layer and mock ICD (only loaded when
+          # explicitly requested via environment; Chrome's own
+          # .deb does not ship them), test libraries/paks and
+          # unittest file lists, and assorted build metadata.
+          # WidevineCdm/ClearKeyCdm and the SwiftShader Vulkan
+          # ICD (libvk_swiftshader.so + vk_swiftshader_icd.json)
+          # are runtime playback/rendering pieces and stay.
           find "$OUT_DIR" -maxdepth 1 -type f \( \
             -name 'thorium_shell*' -o -name 'thorium-shell*' \
             -o -name 'content_shell*' -o -name 'headless_shell*' \
             -o -name 'shell_resources*' \
-            -o -name 'chromedriver' -o -name 'args.gn' \
+            -o -name 'chromedriver*' -o -name 'LICENSE.chromedriver' \
+            -o -name 'THIRD_PARTY_NOTICES.chromedriver' \
+            -o -name 'args.gn' \
             -o -name '*_generator' -o -name 'siso*' -o -name '.siso*' \
+            -o -name 'mksnapshot' -o -name 'torque' \
+            -o -name 'protoc' -o -name 'protoc-gen-js' \
+            -o -name 'flatc' -o -name 'nasm' \
+            -o -name 'wayland_scanner' \
+            -o -name 'make_top_domain_list_variables' \
+            -o -name 'root_store_tool' -o -name 'signer_set_tool' \
+            -o -name 'protozero_*' -o -name 'cppgen_plugin' \
+            -o -name 'ipc_plugin' -o -name 'proto_extras_plugin' \
+            -o -name 'brotli' -o -name 'pak' -o -name 'pak_mingw*.exe' \
+            -o -name 'generate_colors_info' \
+            -o -name 'generate_fontconfig_caches' \
+            -o -name 'gen-regexp-special-case' \
+            -o -name 'libVkLayer_khronos_validation.so*' \
+            -o -name 'libVkICD_mock_icd.so*' \
+            -o -name 'libtest_trace_processor.so*' \
+            -o -name 'ui_test.pak' \
+            -o -name 'headless_command_resources.pak' \
+            -o -name '*__rust_unittest_exes.txt' \
+            -o -name 'testonly_*' \
+            -o -name 'pack.bat' -o -name 'unpack.bat' \
+            -o -name 'thorium.ico' -o -name 'thorium.svg' \
+            -o -name 'chrome-wrapper' \
+            -o -name 'v8_build_config.json' -o -name 'v8_features.json' \
+            -o -name '.gitignore' -o -name '.thorium-setup-files.json' \
+            -o -name 'gn_logs.txt' -o -name 'indexer_ts_files.txt' \
+            -o -name 'mobileprovisions.filelist' \
+            -o -name 'package.json' -o -name 'static-roots.txt' \
+            -o -name 'thor_ver' \
             \) -delete
+          # Vulkan layer/ICD descriptors for the pruned validation
+          # layer and mock ICD; leaving them would point the
+          # loader at libraries that no longer exist.
+          rm -f "$OUT_DIR/angledata/VkLayer_khronos_validation.json" \
+                "$OUT_DIR/angledata/VkICD_mock_icd.json"
           shell_left=$(find "$OUT_DIR" -maxdepth 1 -type f -name '*shell*' | awk 'NR == 1')
           if [ -n "$shell_left" ]; then echo "FATAL: shell files still present after prune: $shell_left"; exit 1; fi
+          # Fail loud if the prune ever eats a runtime file: these
+          # must all survive into the .deb.
+          for f in icudtl.dat resources.pak chrome_100_percent.pak \
+                   chrome_200_percent.pak snapshot_blob.bin \
+                   v8_context_snapshot.bin chrome_crashpad_handler \
+                   libEGL.so libGLESv2.so libvk_swiftshader.so \
+                   vk_swiftshader_icd.json; do
+            if [ ! -f "$OUT_DIR/$f" ]; then echo "FATAL: runtime file missing after prune: $f"; exit 1; fi
+          done
+          for d in locales WidevineCdm ClearKeyCdm; do
+            if [ ! -d "$OUT_DIR/$d" ]; then echo "FATAL: runtime directory missing after prune: $d"; exit 1; fi
+          done
+          # Directory existence is not enough: the pieces the
+          # browser actually loads must be inside.
+          for f in locales/ja.pak locales/en-US.pak \
+                   WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so \
+                   ClearKeyCdm/_platform_specific/linux_x64/libclearkeycdm.so; do
+            if [ ! -f "$OUT_DIR/$f" ]; then echo "FATAL: runtime file missing after prune: $f"; exit 1; fi
+          done
           echo "Pruned tree: $(find "$OUT_DIR" -type f | wc -l) files, $(du -sb "$OUT_DIR" | cut -f1) bytes."
 
       - name: Build the .deb staging tree (deb-root)
@@ -499,6 +588,21 @@ jobs:
             "$ROOT/DEBIAN"
           # --- /opt/lumo: the whole browser tree -----------------
           cp -a "$OUT_DIR"/. "$ROOT/opt/lumo/"
+          # Normalize modes: whatever the checkpoint extraction
+          # restored (a 600 file or 700 directory would make the
+          # installed browser unreadable for normal users).
+          # a+rX only adds read, plus execute where already
+          # executable or a directory; the sandbox helper's
+          # setuid bit is set after this, below, so it is not
+          # affected.
+          chmod -R a+rX "$ROOT/opt/lumo"
+          # A dangling symlink would ship as a broken link.
+          dangling=$(find "$ROOT/opt/lumo" -xtype l | awk 'NR == 1')
+          if [ -n "$dangling" ]; then
+            echo "FATAL: dangling symlink in the staging tree: $dangling"
+            exit 1
+          fi
+          test -x "$ROOT/opt/lumo/chrome_crashpad_handler"
           # Main binary: renamed to "lumo" at packaging time only
           # (plan section 4.3). Chromium finds its resources
           # relative to the binary's directory, so a rename inside
@@ -510,16 +614,32 @@ jobs:
           fi
           test -f "$ROOT/opt/lumo/lumo"
           chmod 755 "$ROOT/opt/lumo/lumo"
-          # Sandbox helper: owner root, mode 4755 (setuid), as
-          # shipped by Chrome's own .deb. dpkg preserves the mode,
-          # and --root-owner-group below makes the owner root, so
-          # no chmod in postinst is needed (plan section 4.6).
+          # Sandbox helper: the GN build emits it as
+          # "chrome_sandbox" (underscore), but the browser looks
+          # the helper up as "chrome-sandbox" (hyphen) — measured
+          # on the #13 .deb (2026-12-12): with only the underscore
+          # name present at mode 755, a normal-user launch died
+          # with "No usable sandbox!" (Ubuntu 24.04-family
+          # AppArmor also restricts unprivileged user namespaces,
+          # so there is no fallback). Rename to the hyphen name
+          # and set owner root / mode 4755 (setuid), as shipped
+          # by Chrome's own .deb. dpkg preserves the mode and
+          # --root-owner-group below makes the owner root; the
+          # postinst repeats chown/chmod as a belt-and-braces
+          # measure. A missing helper is fatal, not a warning:
+          # shipping without it produces a browser that cannot
+          # start for normal users.
+          if [ -f "$ROOT/opt/lumo/chrome_sandbox" ] && [ ! -f "$ROOT/opt/lumo/chrome-sandbox" ]; then
+            mv "$ROOT/opt/lumo/chrome_sandbox" "$ROOT/opt/lumo/chrome-sandbox"
+          fi
           if [ -f "$ROOT/opt/lumo/chrome-sandbox" ]; then
             chmod 4755 "$ROOT/opt/lumo/chrome-sandbox"
             mode=$(stat -c %a "$ROOT/opt/lumo/chrome-sandbox")
             if [ "$mode" != '4755' ]; then echo "FATAL: chrome-sandbox mode is $mode, expected 4755"; exit 1; fi
           else
-            echo 'WARNING: chrome-sandbox not found in the tree; the sandbox will rely on user namespaces.'
+            echo 'FATAL: chrome-sandbox helper not found in the tree (looked for chrome-sandbox and chrome_sandbox); refusing to package a browser that cannot start for normal users.'
+            ls -la "$ROOT/opt/lumo" | head -n 60
+            exit 1
           fi
           # --- /usr/bin/lumo symlink -----------------------------
           ln -s /opt/lumo/lumo "$ROOT/usr/bin/lumo"
@@ -549,14 +669,23 @@ jobs:
             chmod 644 "$ROOT/usr/share/applications/lumo.desktop"
           fi
           # --- hicolor icons (plan section 4.2) ------------------
+          icon_count=0
           for size in 16 24 32 48 64 128 256; do
             src="scripts/ci/lumo_branding/product_logo_${size}.png"
             if [ -f "$src" ]; then
               install -D -m 644 "$src" "$ROOT/usr/share/icons/hicolor/${size}x${size}/apps/lumo.png"
+              icon_count=$((icon_count + 1))
             else
               echo "WARNING: branding icon missing, skipping size $size: $src"
             fi
           done
+          # All sizes missing means the branding assets did not
+          # land (the run #1 failure class); do not ship an
+          # icon-less package silently.
+          if [ "$icon_count" -eq 0 ]; then
+            echo 'FATAL: no branding icons found under scripts/ci/lumo_branding/; refusing to package without icons.'
+            exit 1
+          fi
           # --- license -------------------------------------------
           if [ -f LICENSE.md ]; then
             install -m 644 LICENSE.md "$ROOT/usr/share/doc/lumo/LICENSE.md"
@@ -580,21 +709,29 @@ jobs:
           # tree with dpkg-shlibdeps, then merge in the floor list
           # so a library the scanner cannot see (dlopen'd modules
           # such as GTK / NSS) is still guaranteed.
+          # dpkg-shlibdeps refuses to run without a debian/control
+          # in the working directory ("cannot read
+          # debian/control", exit 25) — measured locally
+          # 2026-12-12: without this stub it failed on every run
+          # and Depends silently degraded to the floor list only
+          # (no libc6 >= 2.39 floor, no version constraints).
+          mkdir -p debian
+          printf 'Source: lumo\n\nPackage: lumo\nArchitecture: amd64\n' > debian/control
           SHLIB_DEPENDS=""
+          # Scan the main binary, the crashpad handler, the
+          # top-level libraries and the CDM libraries. find, not
+          # globs: an unmatched glob would pass a literal pattern
+          # to dpkg-shlibdeps and fail the step.
+          mapfile -t SHLIB_TARGETS < <(find "$ROOT/opt/lumo" -maxdepth 1 -name '*.so' -type f; find "$ROOT/opt/lumo/WidevineCdm" "$ROOT/opt/lumo/ClearKeyCdm" -name '*.so' -type f)
           if SHLIB_DEPENDS=$(dpkg-shlibdeps -O \
               -l"$ROOT/opt/lumo" \
-              "$ROOT/opt/lumo/lumo" "$ROOT"/opt/lumo/*.so 2>shlibdeps.log); then
+              "$ROOT/opt/lumo/lumo" "$ROOT/opt/lumo/chrome_crashpad_handler" \
+              "${SHLIB_TARGETS[@]}" 2>shlibdeps.log); then
             echo "dpkg-shlibdeps: $SHLIB_DEPENDS"
           else
-            echo 'WARNING: dpkg-shlibdeps did not complete; its log follows. Falling back to whatever it printed before failing, plus the floor list.'
+            echo 'FATAL: dpkg-shlibdeps failed; its log follows. Refusing to ship a .deb whose Depends is only the hand-written floor list.'
             cat shlibdeps.log || true
-            # The -O output goes to stdout, not stderr: on
-            # failure the partial result is whatever the command
-            # substitution above already captured in
-            # SHLIB_DEPENDS (shlibdeps.log holds only diagnostics
-            # and never the Depends line, so grepping it always
-            # came back empty -- bug check WF-6).
-            SHLIB_DEPENDS=$(printf '%s' "$SHLIB_DEPENDS" | grep -o 'shlibs:Depends=.*' | head -n 1 || true)
+            exit 1
           fi
           SHLIB_DEPENDS=${SHLIB_DEPENDS#shlibs:Depends=}
           # Floor names use Ubuntu 24.04 (noble) t64 forms where
@@ -646,6 +783,18 @@ jobs:
           cat "$ROOT/DEBIAN/control"
           grep -q '^Package: lumo$' "$ROOT/DEBIAN/control"
           grep -q "^Version: $VERSION\$" "$ROOT/DEBIAN/control"
+          # No template placeholder may survive, and the derived
+          # Depends must carry the glibc floor dpkg-shlibdeps
+          # computes (its absence means the scan silently did
+          # not run -- see the debian/control stub above).
+          if grep -q '@[A-Z_]*@' "$ROOT/DEBIAN/control"; then
+            echo 'FATAL: unreplaced placeholder left in DEBIAN/control.'
+            exit 1
+          fi
+          if ! grep -q '^Depends:.*libc6' "$ROOT/DEBIAN/control"; then
+            echo 'FATAL: Depends has no libc6 entry; dpkg-shlibdeps output did not reach the control file.'
+            exit 1
+          fi
 
       - name: Install maintainer scripts (postinst / prerm)
         shell: bash
@@ -665,6 +814,14 @@ jobs:
           #!/bin/sh
           set -e
           if [ "$1" = "configure" ]; then
+            # Sandbox helper must be root-owned setuid; the .deb
+            # already carries mode 4755, this repeats it in case
+            # the package was built or extracted in a way that
+            # dropped the bit.
+            if [ -f /opt/lumo/chrome-sandbox ]; then
+              chown root:root /opt/lumo/chrome-sandbox || true
+              chmod 4755 /opt/lumo/chrome-sandbox || true
+            fi
             update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/lumo 40 || true
             update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/lumo 40 || true
             if command -v gtk-update-icon-cache >/dev/null 2>&1; then
@@ -707,8 +864,26 @@ jobs:
           # setuid mode through the build.
           CONTENTS=$(dpkg-deb --contents "$DEB")
           echo "$CONTENTS" | grep -E ' \./opt/lumo/lumo$'
-          echo "$CONTENTS" | grep -E '^-rwsr-xr-x .* \./opt/lumo/chrome-sandbox$' || \
-            echo 'WARNING: chrome-sandbox not listed with mode 4755 (helper may be absent; see the staging step).'
+          # The sandbox helper must be present under the hyphen
+          # name with setuid mode; without it a normal-user
+          # launch dies with "No usable sandbox!" (measured on
+          # the #13 .deb, 2026-12-12), so this is fatal.
+          # NOTE: no grep -q on the piped CONTENTS anywhere here:
+          # grep -q exits on first match, echo dies with SIGPIPE,
+          # and pipefail turns that into a false failure (the
+          # run #11 Broken pipe class). grep >/dev/null reads
+          # the whole input.
+          if ! echo "$CONTENTS" | grep -E '^-rwsr-xr-x .* \./opt/lumo/chrome-sandbox$' >/dev/null; then
+            echo 'FATAL: chrome-sandbox not in the .deb with mode 4755.'
+            exit 1
+          fi
+          # Build-only bulk must not come back (prune regression
+          # guard; the #13 .deb carried ~463 MB of it).
+          if echo "$CONTENTS" | grep -E '\./opt/lumo/(clang_x64|chromedriver|mksnapshot|chrome_sandbox)' >/dev/null; then
+            echo 'FATAL: build-only files leaked into the .deb:'
+            echo "$CONTENTS" | grep -E '\./opt/lumo/(clang_x64|chromedriver|mksnapshot|chrome_sandbox)' | awk 'NR <= 20'
+            exit 1
+          fi
           echo "$CONTENTS" | grep -E ' \./usr/share/applications/lumo\.desktop$'
           echo "$CONTENTS" | grep -E ' \./usr/share/doc/lumo/'
           ls -lh "$DEB"
@@ -832,5 +1007,9 @@ jobs:
             --argjson ts "$TS" \
             --arg sig "$SIG" \
             '{repo: $repo, workflow: $workflow, run_id: $run_id, run_number: $run_number, conclusion: "failure", failed_jobs: ($failed | split(",") | map(select(length > 0))), head_sha: $head_sha, log_excerpt: $log_excerpt, ts: $ts, sig: $sig}')
-          curl --silent --max-time 30 -A "Mozilla/5.0" -H 'content-type: application/json' -d "$BODY" https://lumo-build-notify.l-quiet-relay3813.workers.dev/notify || true
+          # Best-effort, but never silent: log the HTTP status so
+          # a dead relay is visible in the job log instead of
+          # looking like a delivered notification.
+          HTTP_CODE=$(curl --silent --max-time 30 -o /dev/null -w '%{http_code}' -A "Mozilla/5.0" -H 'content-type: application/json' -d "$BODY" https://lumo-build-notify.l-quiet-relay3813.workers.dev/notify || echo "curl-failed")
+          echo "Build failure notification POST: HTTP $HTTP_CODE"
           exit 0
