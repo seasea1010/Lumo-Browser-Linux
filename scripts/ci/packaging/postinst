@@ -1,11 +1,18 @@
 #!/bin/sh
 # Lumo .deb postinst — kept minimal (plan §4.6):
-# register with update-alternatives so Lumo appears in the
-# default-browser choices, and refresh icon/desktop caches.
+# make sure the sandbox helper is root-owned setuid (the .deb
+# already carries mode 4755; repeated here in case the bit was
+# dropped on the way), register with update-alternatives so Lumo
+# appears in the default-browser choices, and refresh
+# icon/desktop caches.
 set -e
 
 case "$1" in
   configure)
+    if [ -f /opt/lumo/chrome-sandbox ]; then
+      chown root:root /opt/lumo/chrome-sandbox || true
+      chmod 4755 /opt/lumo/chrome-sandbox || true
+    fi
     if command -v update-alternatives >/dev/null 2>&1; then
       update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/lumo 40 || true
       update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/lumo 40 || true

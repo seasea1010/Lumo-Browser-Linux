@@ -277,10 +277,13 @@ def run(cmd, cwd, env=None, timeout_at=None, graceful=False,
         kwargs["env"] = env
     if graceful and os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    if graceful and os.name != "nt":
-        # POSIX counterpart of the process group above: a new
-        # session makes the child a group leader, so the timeout
-        # path can signal the whole group with killpg.
+    if os.name != "nt":
+        # POSIX: always run the child in its own session so the
+        # timeout path can signal the whole process group with
+        # killpg. Signalling only the direct child would leave
+        # grandchildren (git apply under setup.py, compilers
+        # under ninja) running against a tree the checkpoint is
+        # about to zip.
         kwargs["start_new_session"] = True
     if line_callback is not None:
         kwargs["stdout"] = subprocess.PIPE
@@ -346,11 +349,30 @@ def run(cmd, cwd, env=None, timeout_at=None, graceful=False,
                                 proc.kill()
                             proc.wait()
                         raise BudgetExpired()
-                    proc.terminate()
+                    # Non-graceful: same process-group stop as
+                    # the graceful path, shorter window. On POSIX
+                    # the child is a session leader
+                    # (start_new_session above), so killpg reaches
+                    # grandchildren too.
+                    if os.name != "nt":
+                        try:
+                            os.killpg(os.getpgid(proc.pid),
+                                      signal.SIGTERM)
+                        except OSError:
+                            proc.terminate()
+                    else:
+                        proc.terminate()
                     try:
                         proc.wait(timeout=60)
                     except subprocess.TimeoutExpired:
-                        proc.kill()
+                        if os.name != "nt":
+                            try:
+                                os.killpg(os.getpgid(proc.pid),
+                                          signal.SIGKILL)
+                            except OSError:
+                                proc.kill()
+                        else:
+                            proc.kill()
                         proc.wait()
                     raise BudgetExpired()
     finally:
@@ -1727,10 +1749,19 @@ def _verify_series_sequentially_inner(thorium_root, chromium_src,
                 f"({reason[0]}). Keeping it would fail setup.py.")
             dropped.append(rel)
     if dropped:
+        # Rewrite from ALL records, not just the checked entries:
+        # conditional lines, comments and blank lines must survive
+        # (the presence filter above keeps them the same way).
+        # Only the dropped entries' own lines are removed.
+        dropped_set = set(dropped)
+        kept_all = [
+            record["raw"] for record in records
+            if record["rel"] not in dropped_set
+        ]
         # write_bytes, never write_text: same CRLF reasoning as the
         # presence filter above.
         series_path.write_bytes(
-            ("\n".join(kept_lines) + "\n").encode("utf-8")
+            ("\n".join(kept_all) + "\n").encode("utf-8")
         )
         log(f"Sequential series check: dropped {len(dropped)} "
             "entries that cannot apply in order (see warnings "
@@ -3796,67 +3827,43 @@ def _git_apply_both_ways(git, chromium_src, patch_path, env, deadline):
 # here and no lock-related secret is read.
 
 
-# Launch notification (task 41, patch 0046). The distribution id
-# and the per-distribution signing key come from the
-# LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY GitHub Secrets and reach
-# the browser through a generated header, like the other generated
-# headers: the header is rewritten on every branding run, is
-# deliberately NOT part of patch 0046, and is kept out of the
-# checkpoint zip (see _checkpoint_excluded). The key is
-# a 32-byte value written as 64 lowercase hex characters; it must
-# match the value registered for the same distribution id in the
-# receiving side's key table. Neither value is ever logged.
+# Launch notification (task 41, patch 0046) — DISABLED on Linux
+# by the owner's decision (2026-12-12): the Linux build ships no
+# distribution id and no signing key, so patch 0046's ping is a
+# permanent no-op. The patch itself stays in the series because
+# later A-class patches (0048/0054) carry its lines as context
+# and must remain byte-identical to the Windows canon; removing
+# it would fork those patches. Instead this generator always
+# writes empty values and ignores the environment entirely, and
+# build-stage-linux.yml no longer passes the LUMO_LAUNCH_*
+# secrets to the runner at all. The header is rewritten on every
+# branding run, is deliberately NOT part of patch 0046, and is
+# kept out of the checkpoint zip (see _checkpoint_excluded).
 LUMO_LAUNCH_CONFIG_REL_PATH = "chrome/browser/lumo/lumo_launch_config.h"
-LUMO_LAUNCH_DIST_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-LUMO_LAUNCH_KEY_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 def write_lumo_launch_config(chromium_src, environ=None):
-    """Generate chrome/browser/lumo/lumo_launch_config.h from the
-    LUMO_LAUNCH_DIST_ID and LUMO_LAUNCH_KEY environment variables
-    (GitHub Secrets), for patch 0046's launch notification.
+    """Generate chrome/browser/lumo/lumo_launch_config.h with
+    EMPTY values, permanently disabling patch 0046's launch
+    notification in the Linux build (owner's decision,
+    2026-12-12; the Windows build keeps the notification).
 
-    Mirrors write_args_gn's hardening: the written file
-    is read back and verified byte-for-byte, and the values are
-    never printed to the log. Both secrets UNSET is not an error:
-    an empty-values header is written and the build proceeds with
-    the launch notification DISABLED, so a build without the
-    secrets (someone else's fork, a lost secret) still produces a
-    working browser. Exactly one of the two set, or a malformed
-    value, is a loud StageError: a half-configured distribution
-    would silently never report, which is worse than failing.
+    The environment is deliberately not read: even if
+    LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY secrets exist in the
+    repository, they must not reach the Linux binary. Patch
+    0046 treats empty values as disabled and does nothing.
+    The written file is read back and verified byte-for-byte,
+    mirroring the other generated headers.
     """
-    if environ is None:
-        environ = os.environ
-    dist_id = (environ.get("LUMO_LAUNCH_DIST_ID") or "").strip()
-    key_hex = (environ.get("LUMO_LAUNCH_KEY") or "").strip()
-    if bool(dist_id) != bool(key_hex):
-        raise StageError(
-            "LUMO_LAUNCH_DIST_ID and LUMO_LAUNCH_KEY must be set "
-            "together (or both unset to disable the launch "
-            "notification); exactly one of them is set, refusing "
-            "to build a half-configured distribution (values are "
-            "not shown)"
-        )
-    if dist_id and not LUMO_LAUNCH_DIST_ID_PATTERN.match(dist_id):
-        raise StageError(
-            "LUMO_LAUNCH_DIST_ID is set but malformed: expected "
-            "1-64 characters of [A-Za-z0-9._-] starting with an "
-            "alphanumeric; refusing to build (the value itself is "
-            "not shown)"
-        )
-    if key_hex and not LUMO_LAUNCH_KEY_PATTERN.match(key_hex):
-        raise StageError(
-            "LUMO_LAUNCH_KEY is set but malformed: expected a "
-            "32-byte key as 64 lowercase hex characters; refusing "
-            "to build (the value itself is not shown)"
-        )
+    del environ  # ignored on purpose; see docstring
+    dist_id = ""
+    key_hex = ""
     lines = [
-        "// Generated by scripts/ci/stage_linux.py from the",
-        "// LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY secrets at build",
-        "// time. Do not edit; regenerated on every branding run.",
-        "// Empty values mean the secrets were not set: the launch",
-        "// notification is disabled in that build.",
+        "// Generated by scripts/ci/stage_linux.py. The launch",
+        "// notification is disabled in the Linux build (owner's",
+        "// decision, 2026-12-12), so both values are always",
+        "// empty and patch 0046 does nothing. Do not edit;",
+        "// regenerated on every branding run.",
         "#ifndef CHROME_BROWSER_LUMO_LUMO_LAUNCH_CONFIG_H_",
         "#define CHROME_BROWSER_LUMO_LUMO_LAUNCH_CONFIG_H_",
         "",
@@ -3881,14 +3888,8 @@ def write_lumo_launch_config(chromium_src, environ=None):
             "file does not match the generated content; refusing "
             "to build with an unverified launch configuration"
         )
-    if dist_id:
-        log("Lumo launch notify: launch config header written from "
-            "LUMO_LAUNCH_DIST_ID / LUMO_LAUNCH_KEY (values not "
-            "shown).")
-    else:
-        log("Lumo launch notify: LUMO_LAUNCH_DIST_ID / "
-            "LUMO_LAUNCH_KEY are not set; building with the launch "
-            "notification DISABLED.")
+    log("Lumo launch notify: disabled in the Linux build; "
+        "empty launch config header written.")
 
 
 # Lumo build number (task 6 extension, patch 0025). The product
@@ -4506,11 +4507,11 @@ def restore_generated_secret_files(args, ctx):
     * args.gn, only when missing (phase_gn rewrites it anyway;
       this covers a resume straight into the build phase, and
       write_args_gn re-verifies the injected lines byte-for-byte);
-    * lumo_launch_config.h, when missing (task 41). Without this
-      a resumed build would silently ship with the launch
-      notification disabled even when the distribution secrets
-      are set: patch 0046 reads the header through __has_include
-      and treats a missing header as "not configured".
+    * lumo_launch_config.h, when missing (task 41). The Linux
+      build disables the launch notification (owner decision,
+      2026-12-12), so the regenerated header carries empty
+      values; it is restored anyway so the tree matches what
+      the original stage produced byte-for-byte.
 
     (The Linux build has no startup-lock config header to
     restore: that mechanism is not part of the Linux build.)
@@ -4525,9 +4526,8 @@ def restore_generated_secret_files(args, ctx):
     launch_header = chromium_src / LUMO_LAUNCH_CONFIG_REL_PATH
     if not launch_header.is_file():
         log("\nResume: the launch config header is not in the "
-            "checkpoint (kept out on purpose; it carries the "
-            "distribution signing key). Regenerating it from this "
-            "stage's environment.")
+            "checkpoint (kept out on purpose). Regenerating the "
+            "empty (notification-disabled) header.")
         write_lumo_launch_config(chromium_src)
 
 
@@ -7483,8 +7483,16 @@ def checkpoint(args, ctx):
         _LOG_FILE = None
     zip_started = time.time()
     skipped = 0
+    skipped_critical = []
     written = 0
     links = 0
+    # Files whose absence silently breaks resume instead of just
+    # costing a rebuild: the stage state and the setup
+    # fingerprint. If one of these cannot be read, the
+    # checkpoint must fail loudly rather than ship a zip the
+    # next stage misreads as a fresh tree.
+    critical_names = {STATE_FILE_NAME,
+                      SETUP_FINGERPRINT_FILE_NAME}
     try:
         with zipfile.ZipFile(zip_path, "w",
                              compression=zipfile.ZIP_DEFLATED,
@@ -7500,8 +7508,20 @@ def checkpoint(args, ctx):
                     st = path.lstat()
                 except OSError as error:
                     skipped += 1
+                    if path.name in critical_names:
+                        skipped_critical.append(inner)
                     log(f"  checkpoint: skipped unreadable "
                         f"{inner}: {error}")
+                    continue
+                if not (stat.S_ISREG(st.st_mode)
+                        or stat.S_ISDIR(st.st_mode)
+                        or stat.S_ISLNK(st.st_mode)):
+                    # FIFO/device/socket: opening a FIFO would
+                    # block until a writer appears, hanging the
+                    # checkpoint until the job timeout. Nothing
+                    # in the build tree needs these preserved.
+                    log(f"  checkpoint: skipped special file "
+                        f"{inner} (mode {oct(st.st_mode)})")
                     continue
                 if path.is_symlink():
                     # Store the link itself, not its target
@@ -7549,8 +7569,22 @@ def checkpoint(args, ctx):
                     written += 1
                 except OSError as error:
                     skipped += 1
+                    if path.name in critical_names:
+                        skipped_critical.append(inner)
                     log(f"  checkpoint: skipped unreadable file "
                         f"{inner}: {error}")
+    except OSError as error:
+        # A failure outside the per-file handling (disk full
+        # while writing the zip, ...) must not leave an
+        # unverified partial checkpoint behind.
+        try:
+            zip_path.unlink()
+        except OSError:
+            pass
+        raise StageError(
+            f"checkpoint zip writing failed ({error}); the "
+            "partial zip was deleted rather than uploaded "
+            "unverified.") from error
     finally:
         try:
             _LOG_FILE = open(
@@ -7558,6 +7592,16 @@ def checkpoint(args, ctx):
             )
         except OSError:
             _LOG_FILE = None
+    if skipped_critical:
+        try:
+            zip_path.unlink()
+        except OSError:
+            pass
+        raise StageError(
+            "checkpoint could not read critical resume file(s): "
+            f"{', '.join(skipped_critical)}; refusing to ship a "
+            "checkpoint the next stage would misread. The zip "
+            "was deleted.")
     if skipped:
         log(f"WARNING: checkpoint skipped {skipped} unreadable "
             f"file(s); the zip is still usable: ninja regenerates "
@@ -7651,8 +7695,10 @@ def main():
     parser.add_argument(
         "--profile",
         default="avx2",
-        choices=("avx2", "sse3"),
-        help="Thorium SIMD profile (Lumo builds AVX2 only)",
+        choices=("avx2",),
+        help="Thorium SIMD profile (Lumo builds AVX2 only; the "
+             "args.gn template pins thorium_x86_profile to "
+             "avx2_fma, so sse3 is not offered)",
     )
     parser.add_argument(
         "--thorium-commit",
@@ -7756,6 +7802,24 @@ def main():
     chromium_src = build_root / "src"
 
     env = os.environ.copy()
+    # Scrub secrets from the environment handed to child
+    # processes (Thorium setup.py, depot_tools, gn, ninja/siso
+    # and every build action): the Google API keys reach the
+    # build only through args.gn, which write_args_gn reads
+    # from os.environ directly, so no child needs them in its
+    # environment. The launch-notification secrets are not
+    # forwarded by the workflow at all any more; scrub them
+    # anyway in case they ever reappear.
+    for secret_name in (
+        "GOOGLE_API_KEY",
+        "GOOGLE_DEFAULT_CLIENT_ID",
+        "GOOGLE_DEFAULT_CLIENT_SECRET",
+        "LUMO_LAUNCH_DIST_ID",
+        "LUMO_LAUNCH_KEY",
+        "LUMO_LOCK_HASH",
+        "LUMO_LOCK_HASH_2",
+    ):
+        env.pop(secret_name, None)
     env["PATH"] = str(depot_tools) + os.pathsep + env.get("PATH", "")
     env["DEPOT_TOOLS_DIR"] = str(depot_tools)
     # Do not let depot_tools self-update mid-build.

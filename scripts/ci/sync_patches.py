@@ -51,10 +51,32 @@ def cmd_verify(_args):
     sync = load_sync()
     problems = []
     checked = 0
+    registered_patches = set()
+    seen_numbers = {}
     for e in sync["entries"]:
-        if e["status"] != "synced":
-            continue
         p = REPO_ROOT / e["path"]
+        if e["kind"] == "patch":
+            number = Path(e["path"]).name[:4]
+            if number in seen_numbers:
+                problems.append(
+                    f"duplicate patch number {number}: "
+                    f"{seen_numbers[number]} and {e['path']}")
+            seen_numbers[number] = e["path"]
+        if e["status"] == "skipped":
+            # Skipped patches (Windows-only / excluded by owner
+            # decision, e.g. the startup lock 0019) must not be
+            # present: branding applies every *.patch it finds,
+            # so a stray copy would silently enter the build.
+            if p.is_file():
+                problems.append(
+                    f"skipped patch present on disk: {e['path']}")
+            continue
+        if e["kind"] == "patch":
+            registered_patches.add(e["path"])
+        # Both synced (A) and created (B) entries carry a
+        # recorded sha256; check both. B entries used to be
+        # skipped here, so a corrupted or edited B patch passed
+        # the setup gate unnoticed.
         if not p.is_file():
             problems.append(f"missing: {e['path']}")
             continue
@@ -64,6 +86,16 @@ def cmd_verify(_args):
             problems.append(
                 f"drift: {e['path']} recorded={e['sha256'][:12]} "
                 f"actual={actual[:12]}")
+    # The patch directory must contain exactly the registered
+    # patches: an unregistered *.patch would be applied by
+    # branding without ever having been reviewed or recorded.
+    patch_dir = REPO_ROOT / "scripts/ci/lumo_patches"
+    on_disk = {
+        str(p.relative_to(REPO_ROOT))
+        for p in patch_dir.glob("*.patch")
+    }
+    for extra in sorted(on_disk - registered_patches):
+        problems.append(f"unregistered patch on disk: {extra}")
     if problems:
         print("SYNC CHECK FAILED:")
         for p in problems:
