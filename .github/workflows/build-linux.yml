@@ -444,7 +444,7 @@ jobs:
                "$OUT_REL/pyproto/*" "$OUT_REL/jsproto/*" \
                '*.ninja' '*.ninja_log' '*.ninja_deps' '*.lib' '*.exp' \
                '*.stamp' '*.rsp' '*.o' '*.obj' '*.a' '*.d' \
-               '*.runtime_deps' '*_generator' 'siso*' '.siso*'
+               '*.runtime_deps' '*_generator' "$OUT_REL/siso*" "$OUT_REL/.siso*"
           code=$?
           set -e
           if [ "$code" -gt 1 ]; then echo "FATAL: selective extraction failed (unzip exit $code)"; exit 1; fi
@@ -487,7 +487,7 @@ jobs:
           # inputs, *.TOC are linker table-of-contents files and
           # *.pak.info are build metadata; none are read at
           # runtime.
-          find "$OUT_DIR" -type f \( \
+          find "$OUT_DIR" \( -type f -o -type l \) \( \
             -name '*.ninja' -o -name '*.ninja_log' -o -name '*.ninja_deps' \
             -o -name '*.lib' -o -name '*.exp' -o -name '*.stamp' \
             -o -name '*.rsp' -o -name '*.o' -o -name '*.obj' \
@@ -507,7 +507,7 @@ jobs:
           # WidevineCdm/ClearKeyCdm and the SwiftShader Vulkan
           # ICD (libvk_swiftshader.so + vk_swiftshader_icd.json)
           # are runtime playback/rendering pieces and stay.
-          find "$OUT_DIR" -maxdepth 1 -type f \( \
+          find "$OUT_DIR" -maxdepth 1 \( -type f -o -type l \) \( \
             -name 'thorium_shell*' -o -name 'thorium-shell*' \
             -o -name 'content_shell*' -o -name 'headless_shell*' \
             -o -name 'shell_resources*' \
@@ -549,7 +549,7 @@ jobs:
           # loader at libraries that no longer exist.
           rm -f "$OUT_DIR/angledata/VkLayer_khronos_validation.json" \
                 "$OUT_DIR/angledata/VkICD_mock_icd.json"
-          shell_left=$(find "$OUT_DIR" -maxdepth 1 -type f -name '*shell*' | awk 'NR == 1')
+          shell_left=$(find "$OUT_DIR" -maxdepth 1 \( -type f -o -type l \) -name '*shell*' | awk 'NR == 1')
           if [ -n "$shell_left" ]; then echo "FATAL: shell files still present after prune: $shell_left"; exit 1; fi
           # Fail loud if the prune ever eats a runtime file: these
           # must all survive into the .deb.
@@ -597,9 +597,10 @@ jobs:
           # affected.
           chmod -R a+rX "$ROOT/opt/lumo"
           # A dangling symlink would ship as a broken link.
-          dangling=$(find "$ROOT/opt/lumo" -xtype l | awk 'NR == 1')
+          dangling=$(find "$ROOT/opt/lumo" -xtype l)
           if [ -n "$dangling" ]; then
-            echo "FATAL: dangling symlink in the staging tree: $dangling"
+            echo "FATAL: dangling symlink(s) in the staging tree:"
+            echo "$dangling"
             exit 1
           fi
           test -x "$ROOT/opt/lumo/chrome_crashpad_handler"
